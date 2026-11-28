@@ -311,7 +311,13 @@ function O:Create()
         y = -8
         Check(c, "Show this frame", 12, y, function() return fs.shown end,
             function(v) fs.shown = v; Changed() end)
-        y = y - 36
+        y = y - 28
+        if ns.Frames.PVP_UNITS[unit] then
+            Check(c, "Show the faction crest before the level while PvP flagged", 12, y,
+                function() return fs.pvpIcon end, function(v) fs.pvpIcon = v; Changed() end)
+            y = y - 28
+        end
+        y = y - 8
 
         Label(c, "Bars", 12, y, "GameFontNormal")
         y = y - 24

@@ -3,7 +3,8 @@
 Clean, simple frames for **you, your target, your target's target, your focus and your pet**
 in WoW Forever. Each frame shows only:
 
-- a small **name bar**: "level name" on the left (?? as the level when it is hidden, e.g. bosses), **Elite** or **Boss** on the right
+- a small **name bar**: "level name" on the left (with the unit's **faction crest** in front
+  while it is PvP flagged: player, target, target of target and focus; on/off per frame) (?? as the level when it is hidden, e.g. bosses), **Elite** or **Boss** on the right
 - the **health bar**
 - the **power bar** (mana, rage, energy, ... in its own colour)
 - **buffs** and **debuffs**, each in its own box outside the frame (under it by default;

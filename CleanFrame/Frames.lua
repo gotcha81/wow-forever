@@ -591,12 +591,60 @@ local function ShowPlayerState(f, state)
     end
 end
 
+---------------------------------------------------------------------------------------
+-- PvP: the unit's faction crest at the left of the name bar, before the level,
+-- while the unit is flagged for PvP (also free-for-all). Per frame on/off; not on
+-- the pet frame (the game doesn't show it there either).
+---------------------------------------------------------------------------------------
+
+F.PVP_UNITS = { player = true, target = true, targettarget = true, focus = true }
+local PVP_ATLAS = { Horde = "UI-HUD-UnitFrame-Player-PVP-HordeIcon",
+                    Alliance = "UI-HUD-UnitFrame-Player-PVP-AllianceIcon" }
+local PVP_FILE = { Horde = "Interface\\TargetingFrame\\UI-PVP-Horde",
+                   Alliance = "Interface\\TargetingFrame\\UI-PVP-Alliance" }
+
+local function Faction(unit)
+    if not UnitFactionGroup then return nil end
+    local ok, faction = pcall(UnitFactionGroup, unit)
+    if not ok or IsSecret(faction) then return nil end
+    if faction == "Horde" or faction == "Alliance" then return faction end
+end
+
+local function SetCrest(tex, faction)
+    local atlas = PVP_ATLAS[faction]
+    if tex.SetAtlas and C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(atlas)
+        and pcall(tex.SetAtlas, tex, atlas) then
+        return
+    end
+    tex:SetTexture(PVP_FILE[faction])
+    tex:SetTexCoord(0, 0.62, 0, 0.62) -- the crest sits in the top-left of the file
+end
+
+-- faction: "Horde" / "Alliance" to show that crest, nil to hide it.
+local function ShowPvP(f, faction)
+    local icon = f.pvpIcon
+    if not icon then return end
+    if faction and ns.db.frames[f.unit].pvpIcon then
+        if icon.faction ~= faction then SetCrest(icon, faction); icon.faction = faction end
+        icon:Show()
+        f.name:SetPoint("LEFT", icon, "RIGHT", 1, 0)
+    else
+        icon:Hide()
+        f.name:SetPoint("LEFT", f.nameBar, "LEFT", 3, 0)
+    end
+end
+
+local function PvPFaction(unit)
+    if Flag(UnitIsPVP, unit) or Flag(UnitIsPVPFreeForAll, unit) then return Faction(unit) end
+end
+
 local function ShowPlaceholder(f)
     -- Unlocked and nothing to show: a sample so the frame can be placed.
     local s = ns.db.frames[f.unit]
     f.heal:Hide(); f.cost:Hide()
     f.name:SetText(F.LABELS[f.unit])
     f.class:SetText(f.unit == "player" and "" or "|cffffd100Elite|r")
+    ShowPvP(f, Faction("player")) -- sample crest
     f.health:SetMinMaxValues(0, 100); f.health:SetValue(75)
     f.health:SetStatusBarColor(0, 0.8, 0)
     f.healthLeft:SetText(BarText(s.healthLeft, 7500, 10000))
@@ -647,6 +695,7 @@ local function ShowTest(f)
 
     SetNameLevel(f, t.name or UnitName("player") or "Player", t.level or UnitLevel("player"))
     f.class:SetText(t.tag or "")
+    ShowPvP(f, Faction("player")) -- sample crest
     f.health:SetMinMaxValues(0, t.max); f.health:SetValue(hp)
     if s.healthColor == "class" and f.unit == "player" then
         SetHealthColor(f, ClassColor("player"))
@@ -709,6 +758,7 @@ function F:Draw(f)
         tag = (tag ~= "" and (tag .. "  ") or "") .. "|cffc080ffMind controlled|r"
     end
     f.class:SetText(tag)
+    ShowPvP(f, PvPFaction(unit))
 
     -- health
     local hp, hpMax, hpUnit = Values(unit, "health")
@@ -815,6 +865,7 @@ local function ApplyLayout(f)
     f.name:SetFont(STANDARD_TEXT_FONT, fontSize, "OUTLINE")
     f.class:SetFont(STANDARD_TEXT_FONT, fontSize, "OUTLINE")
     if f.stateIcon then f.stateIcon:SetSize(db.nameHeight + 2, db.nameHeight + 2) end
+    if f.pvpIcon then f.pvpIcon:SetSize(db.nameHeight + 2, db.nameHeight + 2) end
 
     f.health:ClearAllPoints()
     f.health:SetPoint("TOPLEFT", f.nameBar, "BOTTOMLEFT", 0, -1)
@@ -987,6 +1038,12 @@ local function CreateUnitFrame(unit)
     f.class:SetPoint("RIGHT", -3, 0)
     f.class:SetJustifyH("RIGHT")
     f.name:SetPoint("RIGHT", f.class, "LEFT", -4, 0)
+    if F.PVP_UNITS[unit] then
+        f.pvpIcon = f.nameBar:CreateTexture(nil, "OVERLAY")
+        f.pvpIcon:SetPoint("LEFT", f.nameBar, "LEFT", 1, 0)
+        f.pvpIcon:SetSize(14, 14)
+        f.pvpIcon:Hide()
+    end
     if unit == "player" then
         f.stateIcon = f.nameBar:CreateTexture(nil, "OVERLAY")
         f.stateIcon:SetPoint("RIGHT", f.nameBar, "RIGHT", -2, 0)
@@ -1107,7 +1164,8 @@ function F:Create()
     cast:SetScript("OnEvent", ns.Safe("cast events", OnEvent))
     for _, e in ipairs({ "PLAYER_TARGET_CHANGED", "PLAYER_FOCUS_CHANGED", "PLAYER_LEVEL_UP",
                          "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED",
-                         "NAME_PLATE_UNIT_ADDED", "NAME_PLATE_UNIT_REMOVED", "PLAYER_UPDATE_RESTING" }) do
+                         "NAME_PLATE_UNIT_ADDED", "NAME_PLATE_UNIT_REMOVED", "PLAYER_UPDATE_RESTING",
+                         "PLAYER_FLAGS_CHANGED" }) do
         pcall(ev.RegisterEvent, ev, e)
     end
     ev:SetScript("OnEvent", ns.Safe("unit events", OnEvent))

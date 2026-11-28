@@ -191,6 +191,7 @@ local function FrameDefaults(point, x, y, scale, debuffs)
         debuffs = { shown = debuffs, max = 16, size = 20, perRow = 8, position = "under",
                     friendly = "dispellable", enemy = "all" },
         buffs   = { shown = debuffs, max = 16, size = 20, perRow = 8, position = "under" },
+        pvpIcon = true,                      -- faction crest before the level while PvP flagged (not on the pet frame)
         border = "auto",                     -- "auto" (level colour; class colour on your own frame) or "custom"
         color = { r = 0.6, g = 0.6, b = 0.6 }, -- the custom border colour
     }
