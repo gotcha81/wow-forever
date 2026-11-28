@@ -103,11 +103,14 @@ function O:Create()
     Check(panel, "Show the \"Average worth\" line", 20, y,
         function() return db.showTotal end, function(v) db.showTotal = v end)
     y = y - 26
+    Check(panel, "Recommend: disenchant, sell to vendor or put on the AH (on every character)", 20, y,
+        function() return db.showAdvice end, function(v) db.showAdvice = v end)
+    y = y - 26
 
     y = y - 10
     Label(panel, "AH prices", 16, y, "GameFontNormal")
     y = y - 24
-    Check(panel, "Look up the materials' AH prices when the Auction House opens (at most every 15 min)", 20, y,
+    Check(panel, "Look up AH prices when the Auction House opens: materials + your items (at most every 15 min)", 20, y,
         function() return db.autoScan end, function(v) db.autoScan = v end)
     y = y - 22
     local P = ns.Prices

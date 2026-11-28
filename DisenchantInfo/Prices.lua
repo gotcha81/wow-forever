@@ -1,11 +1,16 @@
--- DisenchantInfo: AH prices for the enchanting materials.
+-- DisenchantInfo: AH prices for the enchanting materials and for your own gear.
 --
 -- Sources, the first one with a price wins:
 --   1. Auctionator (if installed): its own AH scans, read through its public API.
---   2. Own scan: when you open the Auction House, only the enchanting materials are
---      looked up, one at a time (at most once per 15 minutes; /dei scan forces it).
---      The lowest buyout is saved with the time it was seen.
+--   2. Own scan: when you open the Auction House, the enchanting materials and the
+--      tradeable disenchantable items your characters have (Inventory.lua) are looked
+--      up, one at a time (at most once per 15 minutes; /dei scan forces it). The
+--      lowest buyout is saved with the time it was seen; an item with no listings is
+--      saved as "none listed".
 --   3. TSM's DBMarket (needs the TSM desktop app for its data).
+--
+-- Saved in DisenchantInfoDB.ahPrices: materials by item ID (a number), gear by
+-- "itemID:suffixID" (a string; random "of the Bear" items differ in price).
 
 local _, ns = ...
 local P = {}
@@ -14,15 +19,29 @@ ns.Prices = P
 local CALLER = "DisenchantInfo"  -- Auctionator wants to know who asks
 local RESCAN_AFTER = 15 * 60      -- seconds between automatic scans
 local WAIT = 5                    -- seconds to wait for the answer to one lookup
+P.AH_CUT = 0.05                   -- the Auction House keeps 5% of a sale
+
+-- Item ID and price key ("itemID:suffixID") of an item link.
+function P.LinkKey(link)
+    if type(link) ~= "string" then return nil end
+    local id = tonumber(link:match("item:(%-?%d+)"))
+    if not id then return nil end
+    local suffix = tonumber(link:match("item:%-?%d+:[^:]*:[^:]*:[^:]*:[^:]*:[^:]*:(%-?%d+)")) or 0
+    return id, id .. ":" .. suffix
+end
 
 ---------------------------------------------------------------------------------------
 -- Reading prices
 ---------------------------------------------------------------------------------------
 
-function P:HasAuctionator()
+local function AuctionatorAPI()
     return type(Auctionator) == "table" and type(Auctionator.API) == "table"
-        and type(Auctionator.API.v1) == "table"
-        and type(Auctionator.API.v1.GetAuctionPriceByItemID) == "function"
+        and type(Auctionator.API.v1) == "table" and Auctionator.API.v1 or nil
+end
+
+function P:HasAuctionator()
+    local api = AuctionatorAPI()
+    return api ~= nil and type(api.GetAuctionPriceByItemID) == "function"
 end
 
 function P:HasTSM()
@@ -34,32 +53,42 @@ function P:CanScan()
         and type(C_AuctionHouse.MakeItemKey) == "function"
 end
 
-local function FromAuctionator(id)
-    if not P:HasAuctionator() then return nil end
-    local ok, v = pcall(Auctionator.API.v1.GetAuctionPriceByItemID, CALLER, id)
+local function Positive(ok, v)
     if ok and type(v) == "number" and v > 0 then return v end
 end
 
-local function FromScan(id)
-    local e = ns.db.ahPrices[id]
-    if type(e) == "table" and type(e.price) == "number" and e.price > 0 then return e.price, e.time end
-end
-
-local function FromTSM(id)
+local function TSMPrice(itemString)
     if not P:HasTSM() then return nil end
-    local ok, v = pcall(TSM_API.GetCustomPriceValue, "DBMarket", "i:" .. id)
-    if ok and type(v) == "number" and v > 0 then return v end
+    return Positive(pcall(TSM_API.GetCustomPriceValue, "DBMarket", itemString))
 end
 
--- price, source ("Auctionator" / "scan" / "TSM"), and for "scan" when it was seen.
+-- A material: price, source ("Auctionator" / "scan" / "TSM"), and for "scan" when seen.
 function P:Get(id)
-    local v = FromAuctionator(id)
-    if v then return v, "Auctionator" end
-    local t
-    v, t = FromScan(id)
-    if v then return v, "scan", t end
-    v = FromTSM(id)
+    if self:HasAuctionator() then
+        local v = Positive(pcall(AuctionatorAPI().GetAuctionPriceByItemID, CALLER, id))
+        if v then return v, "Auctionator" end
+    end
+    local e = ns.db.ahPrices[id]
+    if type(e) == "table" and type(e.price) == "number" and e.price > 0 then return e.price, "scan", e.time end
+    local v = TSMPrice("i:" .. id)
     if v then return v, "TSM" end
+end
+
+-- A piece of gear (from its link): price, source, time seen (scan), and
+-- noneListed = true when the last own scan found none on the AH.
+function P:GetItem(link)
+    local api = AuctionatorAPI()
+    if api and type(api.GetAuctionPriceByItemLink) == "function" then
+        local v = Positive(pcall(api.GetAuctionPriceByItemLink, CALLER, link))
+        if v then return v, "Auctionator" end
+    end
+    local _, key = P.LinkKey(link)
+    local e = key and ns.db.ahPrices[key]
+    if type(e) == "table" and type(e.price) == "number" and e.price > 0 then return e.price, "scan", e.time end
+    local tsmString = (TSM_API and type(TSM_API.ToItemString) == "function" and select(2, pcall(TSM_API.ToItemString, link)))
+    local v = type(tsmString) == "string" and TSMPrice(tsmString) or nil
+    if v then return v, "TSM" end
+    if type(e) == "table" and e.none then return nil, "scan", e.time, true end
 end
 
 -- Show an AH column at all? Not before there is any source of prices; then the
@@ -83,37 +112,70 @@ end
 local frame = CreateFrame("Frame")
 local queue, current, deadline, saved, total
 
-local function Save(id, price)
-    if type(price) ~= "number" or price <= 0 then return end
-    ns.db.ahPrices[id] = { price = price, time = time() }
-    saved = saved + 1
-end
-
 local function Stop(reason)
     if not queue then return end
     frame:SetScript("OnUpdate", nil)
     queue, current = nil, nil
     ns.db.lastScan = time()
-    ns.Print(("AH prices saved for %d of %d materials%s."):format(saved, total, reason or ""))
+    ns.Print(("AH prices checked: %d of %d found on the AH%s."):format(saved, total, reason or ""))
+end
+
+-- One lookup is done: save what was found (price per key; the keys asked for
+-- and not seen are "none listed").
+local function Finish(found)
+    local now = time()
+    if current.kind == "mat" then
+        if found[current.id] then
+            ns.db.ahPrices[current.id] = { price = found[current.id], time = now }
+            saved = saved + 1
+        end
+    else
+        for k, price in pairs(found) do
+            ns.db.ahPrices[k] = { price = price, time = now }
+        end
+        local any = false
+        for k in pairs(current.keys) do
+            if found[k] then any = true else ns.db.ahPrices[k] = { none = true, time = now } end
+        end
+        if any then saved = saved + 1 end
+    end
+    current = nil
 end
 
 local function Tick()
     if current then
         if GetTime() < deadline then return end
-        current = nil -- no answer (or nothing listed): go on with the next one
+        Finish({}) -- no answer in time: count as nothing listed
     end
     if #queue == 0 then Stop(); return end
     if C_AuctionHouse.IsThrottledMessageSystemReady and not C_AuctionHouse.IsThrottledMessageSystemReady() then
         return
     end
-    local id = table.remove(queue, 1)
+    local job = table.remove(queue, 1)
     local sorts = { { sortOrder = Enum.AuctionHouseSortOrder.Price, reverseSort = false } }
-    local ok, err = pcall(C_AuctionHouse.SendSearchQuery, C_AuctionHouse.MakeItemKey(id), sorts, false)
+    local ok, err = pcall(C_AuctionHouse.SendSearchQuery, C_AuctionHouse.MakeItemKey(job.id), sorts, false)
     if not ok then
         Stop(" (the game refused the lookup: " .. tostring(err) .. ")")
         return
     end
-    current, deadline = id, GetTime() + WAIT
+    current, deadline = job, GetTime() + WAIT
+end
+
+local function BuildQueue()
+    local q = {}
+    for _, id in ipairs(ns.Data.MATERIALS) do q[#q + 1] = { kind = "mat", id = id } end
+    -- gear: one lookup per item ID, covering every suffix of it you have
+    local byID = {}
+    for key, e in pairs(ns.Inventory:Tradeable()) do
+        local job = byID[e.id]
+        if not job then
+            job = { kind = "gear", id = e.id, keys = {} }
+            byID[e.id] = job
+            q[#q + 1] = job
+        end
+        job.keys[key] = true
+    end
+    return q
 end
 
 function P:Scan(force)
@@ -127,10 +189,10 @@ function P:Scan(force)
     end
     if queue then return end -- already running
     if not force and ns.db.lastScan and time() - ns.db.lastScan < RESCAN_AFTER then return end
-    queue = {}
-    for _, id in ipairs(ns.Data.MATERIALS) do queue[#queue + 1] = id end
+    queue = BuildQueue()
     total, saved, current = #queue, 0, nil
-    ns.Print(("checking AH prices for %d enchanting materials..."):format(total))
+    ns.Print(("checking AH prices: %d enchanting materials and %d of your items..."):format(
+        #ns.Data.MATERIALS, total - #ns.Data.MATERIALS))
     frame:SetScript("OnUpdate", ns.Safe("AH scan", Tick))
 end
 
@@ -144,23 +206,32 @@ local function OnEvent(_, event, arg)
     elseif not current then
         return
     elseif event == "COMMODITY_SEARCH_RESULTS_UPDATED" then
-        if arg ~= current then return end -- someone else's search
+        if arg ~= current.id then return end -- someone else's search
+        local found = {}
         -- commodity results always come cheapest first
-        if (C_AuctionHouse.GetNumCommoditySearchResults(current) or 0) > 0 then
-            local r = C_AuctionHouse.GetCommoditySearchResultInfo(current, 1)
-            Save(current, r and r.unitPrice)
+        if (C_AuctionHouse.GetNumCommoditySearchResults(current.id) or 0) > 0 then
+            local r = C_AuctionHouse.GetCommoditySearchResultInfo(current.id, 1)
+            local price = r and r.unitPrice
+            if type(price) == "number" and price > 0 then
+                found[current.kind == "mat" and current.id or (current.id .. ":0")] = price
+            end
         end
-        current = nil
+        Finish(found)
     elseif event == "ITEM_SEARCH_RESULTS_UPDATED" then
-        if type(arg) ~= "table" or arg.itemID ~= current then return end
-        local low
+        if type(arg) ~= "table" or arg.itemID ~= current.id then return end
+        local found = {}
         for i = 1, C_AuctionHouse.GetNumItemSearchResults(arg) or 0 do
             local r = C_AuctionHouse.GetItemSearchResultInfo(arg, i)
             local b = r and r.buyoutAmount
-            if type(b) == "number" and b > 0 and (not low or b < low) then low = b end
+            if type(b) == "number" and b > 0 then
+                local key = current.id
+                if current.kind == "gear" then
+                    key = select(2, P.LinkKey(r.itemLink)) or (current.id .. ":0")
+                end
+                if not found[key] or b < found[key] then found[key] = b end
+            end
         end
-        Save(current, low)
-        current = nil
+        Finish(found)
     end
 end
 

@@ -2,7 +2,7 @@
 ## Title: DisenchantInfo
 ## Notes: Item tooltips show what an item disenchants into: chance, chance with the Arcane Salvager (learned from your own disenchants), vendor and auction price (Auctionator, own AH scan or TSM). /dei
 ## Author: gotcha81
-## Version: 0.3.0
+## Version: 0.4.0
 ## IconTexture: Interface\Icons\INV_Enchant_Disenchant
 ## OptionalDeps: Auctionator, TradeSkillMaster
 ## SavedVariables: DisenchantInfoDB
@@ -16,6 +16,7 @@ Core.lua
 Data.lua
 Logger.lua
 Prices.lua
+Inventory.lua
 Tooltip.lua
 Options.lua
 Commands.lua

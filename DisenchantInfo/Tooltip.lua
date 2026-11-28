@@ -31,8 +31,8 @@ local function Money(copper)
     return table.concat(parts, " ")
 end
 
-local function VendorPrice(itemID)
-    local sell = select(11, C_Item.GetItemInfo(itemID))
+local function VendorPrice(item)
+    local sell = select(11, C_Item.GetItemInfo(item))
     return sell
 end
 
@@ -104,10 +104,94 @@ local function AddRows(tooltip, rows, ahOn, seen)
     end
 end
 
+---------------------------------------------------------------------------------------
+-- Recommendation: disenchant, sell to a vendor or put on the AH, whichever gives
+-- the most. Shown on every character (disenchant then means: send it to your
+-- enchanter). The AH is compared after its 5% cut; soulbound items can't go there.
+---------------------------------------------------------------------------------------
+
+local BOUND = {}
+for _, s in ipairs({ ITEM_SOULBOUND, ITEM_BIND_ON_PICKUP, ITEM_ACCOUNTBOUND, ITEM_BNETACCOUNTBOUND }) do
+    if type(s) == "string" then BOUND[s] = true end
+end
+
+-- Soulbound (or bind on pickup / account bound), read from the tooltip's own lines.
+local function IsBound(tooltip)
+    local name = tooltip.GetName and tooltip:GetName()
+    if not name or not tooltip.NumLines then return false end
+    for i = 2, math.min(8, tooltip:NumLines()) do
+        local fs = _G[name .. "TextLeft" .. i]
+        local text = fs and fs:GetText()
+        if type(text) == "string" and BOUND[text] then return true end
+    end
+    return false
+end
+
+local function NoteSource(seen, source, seenAt)
+    if not source then return end
+    seen[source] = true
+    if seenAt and (not seen.oldest or seenAt < seen.oldest) then seen.oldest = seenAt end
+end
+
+-- What one disenchant is worth: each material at its AH price, or at the vendor
+-- price when there is no AH price for it.
+local function DisenchantWorth(rows, seen)
+    if #rows == 0 then return nil end
+    local total = 0
+    for _, r in ipairs(rows) do
+        local ah, source, seenAt = ns.Prices:Get(r.id)
+        NoteSource(seen, source, seenAt)
+        total = total + r.chance / 100 * r.avg * (ah or VendorPrice(r.id) or 0)
+    end
+    return total
+end
+
+local function AddAdvice(tooltip, link, rows, seen)
+    local de = DisenchantWorth(rows, seen)
+    local vendor = VendorPrice(link)
+    if type(vendor) ~= "number" or vendor <= 0 then vendor = nil end
+    local ah, ahNote
+    if IsBound(tooltip) then
+        ahNote = "soulbound"
+    else
+        local price, source, seenAt, none = ns.Prices:GetItem(link)
+        if price then
+            ah = price * (1 - ns.Prices.AH_CUT)
+            NoteSource(seen, source, seenAt)
+        elseif none then
+            ahNote = "none listed (" .. ns.Prices:Age(seenAt) .. " ago)"
+        else
+            ahNote = "not checked yet"
+        end
+    end
+
+    local best, bestValue
+    for _, o in ipairs({ { "Disenchant", de }, { "Sell to vendor", vendor }, { "Put on the AH", ah } }) do
+        if o[2] and (not bestValue or o[2] > bestValue) then best, bestValue = o[1], o[2] end
+    end
+    if not best then return end
+    tooltip:AddLine(("Best: %s (%s)"):format(best, Money(bestValue)), 0.25, 1, 0.25)
+    local parts = {
+        "disenchant " .. (de and Money(de) or "?"),
+        "vendor " .. (vendor and Money(vendor) or "can't sell"),
+        "AH " .. (ah and (Money(ah) .. " after 5% cut") or ahNote),
+    }
+    tooltip:AddLine(GREY .. "  " .. table.concat(parts, " - ") .. "|r")
+end
+
+local function AddSources(tooltip, seen)
+    local from = {}
+    if seen.Auctionator then from[#from + 1] = "Auctionator" end
+    if seen.scan then from[#from + 1] = "own AH scan, " .. ns.Prices:Age(seen.oldest) .. " old" end
+    if seen.TSM then from[#from + 1] = "TSM" end
+    if #from > 0 then tooltip:AddLine(GREY .. "AH prices: " .. table.concat(from, ", ") .. "|r") end
+end
+
 function T:Add(tooltip, link)
-    if ns.db.showFor ~= "all" and not KnowsDisenchant() then return end
     local info = ns.Data.Describe(link)
     if not info then return end
+    local showLines = ns.db.showFor == "all" or KnowsDisenchant()
+    if not showLines and not ns.db.showAdvice then return end
     local ahOn = ns.Prices:HasAny()
     local seen = {}
     local needed = ns.db.minSamples
@@ -118,6 +202,11 @@ function T:Add(tooltip, link)
     local nBase, nSalv = ns.Logger:Count(info.key, "base"), ns.Logger:Count(info.key, "salv")
 
     tooltip:AddLine(" ")
+    if ns.db.showAdvice then AddAdvice(tooltip, link, base, seen) end
+    if not showLines then -- not an enchanter: only the recommendation
+        AddSources(tooltip, seen)
+        return
+    end
     tooltip:AddLine("Disenchant", 1, 0.82, 0)
     if #base == 0 then
         tooltip:AddLine(GREY .. "  No data yet for this item level. Disenchant one to learn it.|r")
@@ -134,11 +223,7 @@ function T:Add(tooltip, link)
 
     tooltip:AddLine(("%s%s - logged %d / %d with Salvager (%d needed)|r"):format(GREY,
         fromLog and "your log" or "table (unverified)", nBase, nSalv, needed))
-    local from = {}
-    if seen.Auctionator then from[#from + 1] = "Auctionator" end
-    if seen.scan then from[#from + 1] = "own AH scan, " .. ns.Prices:Age(seen.oldest) .. " old" end
-    if seen.TSM then from[#from + 1] = "TSM" end
-    if #from > 0 then tooltip:AddLine(GREY .. "AH prices: " .. table.concat(from, ", ") .. "|r") end
+    AddSources(tooltip, seen)
     if ns.db.salvager == "on" then
         tooltip:AddLine("|cff40ff40Arcane Salvager is set ON by hand (/dei salvager)|r")
     end
