@@ -1,6 +1,6 @@
 -- CleanFrame: import and export of all settings as one line of text.
 --
--- Export: every setting (frames, texts, sizes, positions, borders, debuffs,
+-- Export: every setting (frames, texts, sizes, positions, borders, buffs, debuffs,
 -- minimap button) as "CleanFrame:1:{...}". Import: the text is read by a small
 -- parser here (never run as code), and only known settings of the right type are
 -- taken over; anything else in the text is ignored.
@@ -11,6 +11,13 @@ ns.Profiles = P
 
 local HEADER = "CleanFrame:1:"
 local SKIP = { errorLog = true, locked = true, perFrameDebuffs = true } -- never exported
+
+-- Allowed words for the buff / debuff choices (anything else is ignored).
+local CHOICES = {
+    position = { under = true, above = true, left = true, right = true },
+    friendly = { dispellable = true, all = true },
+    enemy    = { all = true, mine = true },
+}
 
 local ANCHORS = { TOPLEFT = true, TOP = true, TOPRIGHT = true, LEFT = true, CENTER = true, RIGHT = true,
                   BOTTOMLEFT = true, BOTTOM = true, BOTTOMRIGHT = true }
@@ -139,7 +146,13 @@ local function Merge(target, defaults, incoming, key)
                     target[k] = v
                 end
             elseif type(d) == "string" then
-                if key ~= "point" or ANCHORS[v] then target[k] = v end
+                if key == "point" then
+                    if ANCHORS[v] then target[k] = v end
+                elseif CHOICES[k] then
+                    if CHOICES[k][v] then target[k] = v end
+                else
+                    target[k] = v
+                end
             else
                 target[k] = v
             end

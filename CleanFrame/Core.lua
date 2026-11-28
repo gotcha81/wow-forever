@@ -184,8 +184,13 @@ local function FrameDefaults(point, x, y, scale, debuffs)
         powerHeight  = 10,
         borderSize   = 2,
         point = { point, "TOPLEFT", x, y },
-        -- Debuffs, in rows outside the frame, under it (on by default for target and target of target).
-        debuffs = { shown = debuffs, max = 16, size = 20, perRow = 8 },
+        -- Buffs and debuffs: two separate boxes of icons outside the frame (on by default
+        -- for target and target of target). position: under / above / left / right.
+        -- Debuffs on a friendly unit: "dispellable" (only what you can dispel) or "all";
+        -- on an enemy unit: "all" or "mine" (only the ones you cast). Buffs: all of them.
+        debuffs = { shown = debuffs, max = 16, size = 20, perRow = 8, position = "under",
+                    friendly = "dispellable", enemy = "all" },
+        buffs   = { shown = debuffs, max = 16, size = 20, perRow = 8, position = "under" },
         border = "auto",                     -- "auto" (level colour; class colour on your own frame) or "custom"
         color = { r = 0.6, g = 0.6, b = 0.6 }, -- the custom border colour
     }

@@ -15,6 +15,12 @@ local BAR_STYLES = {
     { "solid", "Solid" }, { "gradient", "Gradient" }, { "glossy", "Glossy" },
     { "striped", "Striped" }, { "classic", "Classic (the game's look)" },
 }
+local AURA_SIDES = {
+    { "under", "Under the frame" }, { "above", "Above the frame" },
+    { "left", "Left of the frame" }, { "right", "Right of the frame" },
+}
+local FRIENDLY_DEBUFFS = { { "dispellable", "Dispellable only" }, { "all", "All" } }
+local ENEMY_DEBUFFS = { { "all", "All" }, { "mine", "Only mine" } }
 local BORDER_MODES = {
     { "auto", "Level colour" }, -- on the player frame: class colour
     { "custom", "Custom colour" },
@@ -392,20 +398,40 @@ function O:Create()
             y = y - 36
         end
 
-        Label(c, "Debuffs", 12, y, "GameFontNormal")
-        y = y - 24
-        local d = fs.debuffs
-        Check(c, "Show debuffs (under the frame)", 16, y, function() return d.shown end,
-            function(v) d.shown = v; Changed() end)
-        y = y - 28
-        for _, s in ipairs({
-            { "Debuffs shown", "max", 1, 40, 1 },
-            { "Debuff size", "size", 12, 40, 1 },
-            { "Debuffs per row", "perRow", 2, 20, 1 },
-        }) do
-            local key = s[2]
-            Slider(c, s[1], 16, y, s[3], s[4], s[5], function() return d[key] end, function(v) d[key] = v end)
+        -- Buffs and debuffs: each in its own box, on its own side of the frame.
+        local AURAS = {
+            { "debuffs", "Debuffs", "Show debuffs" },
+            { "buffs", "Buffs", "Show buffs (all of them, on friendly and enemy units)" },
+        }
+        for _, info in ipairs(AURAS) do
+            local d = fs[info[1]]
+            local word = info[2]
+            Label(c, word, 12, y, "GameFontNormal")
+            y = y - 24
+            Check(c, info[3], 16, y, function() return d.shown end,
+                function(v) d.shown = v; Changed() end)
             y = y - 28
+            Cycle(c, "Position", 16, y, 160, AURA_SIDES,
+                function() return d.position end, function(v) d.position = v end)
+            y = y - 28
+            if info[1] == "debuffs" then
+                Cycle(c, "On friendly units", 16, y, 160, FRIENDLY_DEBUFFS,
+                    function() return d.friendly end, function(v) d.friendly = v end)
+                y = y - 28
+                Cycle(c, "On enemy units", 16, y, 160, ENEMY_DEBUFFS,
+                    function() return d.enemy end, function(v) d.enemy = v end)
+                y = y - 28
+            end
+            for _, s in ipairs({
+                { word .. " shown", "max", 1, 40, 1 },
+                { word:sub(1, -2) .. " size", "size", 12, 40, 1 },
+                { word .. " per row", "perRow", 2, 20, 1 },
+            }) do
+                local key = s[2]
+                Slider(c, s[1], 16, y, s[3], s[4], s[5], function() return d[key] end, function(v) d[key] = v end)
+                y = y - 28
+            end
+            y = y - 8
         end
         c:SetHeight(-y + 20)
     end

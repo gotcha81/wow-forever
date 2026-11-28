@@ -6,8 +6,8 @@ in WoW Forever. Each frame shows only:
 - a small **name bar**: "level name" on the left (?? as the level when it is hidden, e.g. bosses), **Elite** or **Boss** on the right
 - the **health bar**
 - the **power bar** (mana, rage, energy, ... in its own colour)
-- **debuffs** in rows outside the frame, under it (on by default for target and target
-  of target). Hover one for its tooltip.
+- **buffs** and **debuffs**, each in its own box outside the frame (under it by default;
+  on by default for target and target of target). Hover one for its tooltip.
 
 The **border** shows the target's level colour, like the game does: grey, green,
 yellow, orange or red. Your own frame uses your class colour. Each frame can use a
@@ -26,7 +26,7 @@ Options > AddOns > CleanFrame. Right-click the minimap button to unlock or lock 
 
 **Test mode** (General tab, `/cfr test`, or Shift-click the minimap button) shows every
 frame with sample data: a different level colour, Elite/Boss/Mind controlled tag and power
-type on each, moving health and sample debuffs. Change settings while it runs to see them
+type on each, moving health and sample buffs and debuffs. Change settings while it runs to see them
 at once. It ends when you close the settings or combat starts. The Pet frame only
 ever shows while you have a pet (also in test mode and when unlocked).
 
@@ -51,8 +51,13 @@ Every frame tab has the same settings, so each frame is set up on its own:
 - **Position**: X and Y offset from the screen centre, with a slider or by typing the
   number (dragging the unlocked frame updates them too)
 - **Border**: level colour (your class colour on the Player frame) or a custom colour
-- **Debuffs** under the frame: on or off, how many (16 by default), icon size, icons per row.
-  On by default for Target and Target of target.
+- **Debuffs** and **Buffs**, each in its own box: on or off, position (under, above, left
+  or right of the frame; under by default), how many (16 by default), icon size, icons per row.
+  On by default for Target and Target of target. When both boxes are on the same side, the
+  debuffs sit next to the frame and the buffs beyond them.
+  - Debuffs on a **friendly** unit: dispellable only (the ones you can remove, default) or all.
+  - Debuffs on an **enemy** unit: all (default) or only mine (the ones you cast).
+  - Buffs: always all of them, on friendly and enemy units.
 
 Sizes and positions can't change in combat (a game rule); they apply when combat ends.
 

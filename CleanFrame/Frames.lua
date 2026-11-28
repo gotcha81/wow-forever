@@ -246,23 +246,49 @@ local function PowerColor(unit)
 end
 
 ---------------------------------------------------------------------------------------
--- Debuffs: icons in rows outside the frame, right under it (target and target of
--- target). Aura data may be secret too, so it is only handed to the game
--- (textures, cooldown swipe, stack text) and never used in maths.
+-- Buffs and debuffs: two separate boxes of icons outside the frame. Each box has its
+-- own side: under (default), above, left or right. When both are on the same side,
+-- the debuffs sit next to the frame and the buffs beyond them.
+--
+-- What shows (per frame; friendly and enemy units have their own debuff choice):
+--   debuffs on a friendly unit: "dispellable" (only what you can dispel, default) or "all"
+--   debuffs on an enemy unit:   "all" (default) or "mine" (only the ones you cast)
+--   buffs: always all of them
+-- The filtering is done by the game (the filter string), so nothing is compared
+-- here. Aura data may be secret too, so it is only handed to the game (textures,
+-- cooldown swipe, stack text) and never used in maths.
 ---------------------------------------------------------------------------------------
 
--- Every frame can show debuffs (on by default only for target and target of target).
-F.DEBUFF_UNITS = { player = true, target = true, targettarget = true, focus = true, pet = true }
-local SAMPLE_ICON = "Interface\\Icons\\Spell_Shadow_ShadowWordPain"
+F.AURA_KINDS = { "debuffs", "buffs" } -- the first one sits closest to the frame
+F.AURA_SIDES = { under = true, above = true, left = true, right = true }
+local SAMPLE_ICONS = { debuffs = "Interface\\Icons\\Spell_Shadow_ShadowWordPain",
+                       buffs   = "Interface\\Icons\\Spell_Holy_WordFortitude" }
+local GAP = 3 -- between the frame and a box, and between two boxes on the same side
 
-local function GetDebuff(unit, i)
+-- An enemy is a unit you can attack. Unknown (hidden from addons) counts as friendly.
+local function IsEnemy(unit)
+    if not UnitCanAttack then return false end
+    local ok, v = pcall(UnitCanAttack, "player", unit)
+    if not ok or IsSecretValue(v) then return false end
+    return v and true or false
+end
+
+local function AuraFilter(kind, unit, d)
+    if kind == "buffs" then return "HELPFUL" end
+    if IsEnemy(unit) then
+        return d.enemy == "mine" and "HARMFUL|PLAYER" or "HARMFUL"
+    end
+    return d.friendly == "all" and "HARMFUL" or "HARMFUL|RAID" -- RAID: ones you can dispel
+end
+
+local function GetAura(unit, i, filter)
     if C_UnitAuras and C_UnitAuras.GetAuraDataByIndex then
-        local ok, a = pcall(C_UnitAuras.GetAuraDataByIndex, unit, i, "HARMFUL")
+        local ok, a = pcall(C_UnitAuras.GetAuraDataByIndex, unit, i, filter)
         if ok and type(a) == "table" then return a end
         return nil
     end
-    if UnitDebuff then
-        local name, icon, count, dtype, duration, expiration = UnitDebuff(unit, i)
+    if UnitAura then
+        local name, icon, count, dtype, duration, expiration = UnitAura(unit, i, filter)
         if name then
             return { icon = icon, applications = count, dispelName = dtype,
                      duration = duration, expirationTime = expiration, index = i }
@@ -270,23 +296,32 @@ local function GetDebuff(unit, i)
     end
 end
 
-local function DebuffTooltip(icon)
-    local f = icon:GetParent():GetParent()
-    if not icon.aura or not UnitExists(f.unit) then return end
+local function AuraTooltip(icon)
+    local box = icon:GetParent()
+    local f = box:GetParent()
+    if icon.sample or not icon.aura or not UnitExists(f.unit) then return end
     GameTooltip:SetOwner(icon, "ANCHOR_BOTTOMRIGHT")
     local id = icon.aura.auraInstanceID
-    if id and GameTooltip.SetUnitDebuffByAuraInstanceID then
-        GameTooltip:SetUnitDebuffByAuraInstanceID(f.unit, id)
+    if box.kind == "buffs" then
+        if id and GameTooltip.SetUnitBuffByAuraInstanceID then
+            GameTooltip:SetUnitBuffByAuraInstanceID(f.unit, id, icon.filter)
+        else
+            GameTooltip:SetUnitBuff(f.unit, icon.index, icon.filter)
+        end
     else
-        GameTooltip:SetUnitDebuff(f.unit, icon.index)
+        if id and GameTooltip.SetUnitDebuffByAuraInstanceID then
+            GameTooltip:SetUnitDebuffByAuraInstanceID(f.unit, id, icon.filter)
+        else
+            GameTooltip:SetUnitDebuff(f.unit, icon.index, icon.filter)
+        end
     end
     GameTooltip:Show()
 end
 
-local function DebuffIcon(f, i)
-    local icon = f.debuffs.icons[i]
+local function AuraIcon(box, i)
+    local icon = box.icons[i]
     if icon then return icon end
-    icon = CreateFrame("Frame", nil, f.debuffs)
+    icon = CreateFrame("Frame", nil, box)
     icon:EnableMouse(true)
     icon.border = icon:CreateTexture(nil, "BACKGROUND")
     icon.border:SetAllPoints()
@@ -302,19 +337,32 @@ local function DebuffIcon(f, i)
     icon.count = icon:CreateFontString(nil, "OVERLAY")
     icon.count:SetFont(STANDARD_TEXT_FONT, 10, "OUTLINE")
     icon.count:SetPoint("BOTTOMRIGHT", 0, 1)
-    icon:SetScript("OnEnter", ns.Safe("debuff tooltip", DebuffTooltip))
+    icon:SetScript("OnEnter", ns.Safe("aura tooltip", AuraTooltip))
     icon:SetScript("OnLeave", GameTooltip_Hide)
-    f.debuffs.icons[i] = icon
+    box.icons[i] = icon
     return icon
 end
 
--- Places icon i in its row and column under the frame.
-local function PlaceIcon(f, icon, i, d)
+local function Side(d)
+    return F.AURA_SIDES[d.position] and d.position or "under"
+end
+
+-- Places icon i in its row and column. Rows grow away from the frame: down when
+-- under, left or right of it, up when above it. Left of the frame, the first icon
+-- is the one closest to the frame (on the right).
+local function PlaceIcon(box, icon, i, d, side)
+    local step = d.size + 2
     local col = (i - 1) % d.perRow
     local row = math.floor((i - 1) / d.perRow)
     icon:SetSize(d.size, d.size)
     icon:ClearAllPoints()
-    icon:SetPoint("TOPLEFT", f.debuffs, "TOPLEFT", col * (d.size + 2), -row * (d.size + 2))
+    if side == "above" then
+        icon:SetPoint("BOTTOMLEFT", box, "BOTTOMLEFT", col * step, row * step)
+    elseif side == "left" then
+        icon:SetPoint("TOPRIGHT", box, "TOPRIGHT", -col * step, -row * step)
+    else
+        icon:SetPoint("TOPLEFT", box, "TOPLEFT", col * step, -row * step)
+    end
 end
 
 local function SetStacks(icon, unit, a)
@@ -345,45 +393,92 @@ local function SetSwipe(icon, unit, a)
     if not ok then icon.cd:Clear() end
 end
 
-local function SetDebuffColor(icon, a)
+-- Debuffs: the colour of their type (magic, curse, ...), red if unknown.
+-- Buffs: a thin dark edge.
+local function SetIconBorder(icon, kind, a)
+    if kind == "buffs" then
+        icon.border:SetColorTexture(0.15, 0.15, 0.15, 1)
+        return
+    end
     local c
-    local t = a.dispelName
-    if not IsSecretValue(t) and DebuffTypeColor then c = DebuffTypeColor[t or "none"] or DebuffTypeColor.none end
+    local t = a and a.dispelName
+    if a and not IsSecretValue(t) and DebuffTypeColor then c = DebuffTypeColor[t or "none"] or DebuffTypeColor.none end
     if c then icon.border:SetColorTexture(c.r, c.g, c.b, 1) else icon.border:SetColorTexture(0.8, 0, 0, 1) end
 end
 
-function F:UpdateDebuffs(f, sample)
-    if not f.debuffs then return end
-    local d = ns.db.frames[f.unit].debuffs
-    local shown = 0
-    if d.shown then
-        for i = 1, d.max do
-            local a
-            if sample then
-                a = { icon = SAMPLE_ICON }
-            else
-                a = GetDebuff(f.unit, i)
-            end
-            if not a then break end
-            local icon = DebuffIcon(f, i)
-            PlaceIcon(f, icon, i, d)
-            icon.aura, icon.index = a, i
-            icon.tex:SetTexture(a.icon)
-            if sample then
-                icon.count:SetText(""); icon.cd:Clear(); icon.border:SetColorTexture(0.8, 0, 0, 1)
-            else
-                pcall(SetStacks, icon, f.unit, a)
-                pcall(SetSwipe, icon, f.unit, a)
-                pcall(SetDebuffColor, icon, a)
-            end
-            icon:Show()
-            shown = i
+-- Space a box takes from the frame outwards (0 when it shows nothing).
+local function BoxDepth(box, d, side)
+    local n = box.count or 0
+    if n == 0 then return 0 end
+    local step = d.size + 2
+    if side == "left" or side == "right" then return math.min(n, d.perRow) * step - 2 end
+    return math.ceil(n / d.perRow) * step - 2
+end
+
+-- Puts each box on its side of the frame; a second box on the same side goes
+-- beyond the first one. Plain frames, so this works in combat too.
+local function PlaceBoxes(f)
+    local used = {}
+    for _, kind in ipairs(F.AURA_KINDS) do
+        local box = f.auras[kind]
+        local d = ns.db.frames[f.unit][kind]
+        local side = Side(d)
+        local off = GAP + (used[side] or 0)
+        box:ClearAllPoints()
+        if side == "above" then
+            box:SetPoint("BOTTOMLEFT", f, "TOPLEFT", 0, off)
+        elseif side == "left" then
+            box:SetPoint("TOPRIGHT", f, "TOPLEFT", -off, 0)
+        elseif side == "right" then
+            box:SetPoint("TOPLEFT", f, "TOPRIGHT", off, 0)
+        else
+            box:SetPoint("TOPLEFT", f, "BOTTOMLEFT", 0, -off)
         end
+        box:SetSize(math.max(1, d.perRow * (d.size + 2)), d.size)
+        local depth = BoxDepth(box, d, side)
+        if depth > 0 then used[side] = (used[side] or 0) + depth + GAP end
     end
-    for i = shown + 1, #f.debuffs.icons do
-        f.debuffs.icons[i]:Hide()
-        f.debuffs.icons[i].aura = nil
+end
+
+function F:UpdateAuras(f, sample)
+    if not f.auras then return end
+    for _, kind in ipairs(F.AURA_KINDS) do
+        local box = f.auras[kind]
+        local d = ns.db.frames[f.unit][kind]
+        local side = Side(d)
+        local filter = not sample and AuraFilter(kind, f.unit, d) or nil
+        local shown = 0
+        if d.shown then
+            for i = 1, d.max do
+                local a
+                if sample then
+                    a = { icon = SAMPLE_ICONS[kind] }
+                else
+                    a = GetAura(f.unit, i, filter)
+                end
+                if not a then break end
+                local icon = AuraIcon(box, i)
+                PlaceIcon(box, icon, i, d, side)
+                icon.aura, icon.index, icon.filter, icon.sample = a, i, filter, sample
+                icon.tex:SetTexture(a.icon)
+                if sample then
+                    icon.count:SetText(""); icon.cd:Clear(); SetIconBorder(icon, kind, nil)
+                else
+                    pcall(SetStacks, icon, f.unit, a)
+                    pcall(SetSwipe, icon, f.unit, a)
+                    pcall(SetIconBorder, icon, kind, a)
+                end
+                icon:Show()
+                shown = i
+            end
+        end
+        for i = shown + 1, #box.icons do
+            box.icons[i]:Hide()
+            box.icons[i].aura = nil
+        end
+        box.count = shown
     end
+    PlaceBoxes(f)
 end
 
 ---------------------------------------------------------------------------------------
@@ -514,12 +609,12 @@ local function ShowPlaceholder(f)
     if s.border == "custom" then r, g, b = s.color.r, s.color.g, s.color.b
     elseif f.unit == "player" then r, g, b = ClassColor("player") end
     f.border:SetBackdropBorderColor(r, g, b, 1)
-    F:UpdateDebuffs(f, true) -- sample icons show where the debuffs will be
+    F:UpdateAuras(f, true) -- sample icons show where the buffs and debuffs will be
 end
 
 ---------------------------------------------------------------------------------------
 -- Test mode: every frame shown with sample data (a different level colour, tag
--- and power type on each), the health moving slowly, and sample debuffs, so all
+-- and power type on each), the health moving slowly, and sample buffs and debuffs, so all
 -- settings can be seen at once. Not saved; it ends when combat starts.
 ---------------------------------------------------------------------------------------
 
@@ -581,7 +676,7 @@ local function ShowTest(f)
     end
     f.border:SetBackdropBorderColor(r, g, b, 1)
     if f.unit == "player" then ShowPlayerState(f, "resting") end -- sample: resting
-    F:UpdateDebuffs(f, true)
+    F:UpdateAuras(f, true)
 end
 
 function F:SetTestMode(on)
@@ -653,7 +748,7 @@ function F:Draw(f)
 
     f.border:SetBackdropBorderColor(BorderColor(unit, db))
     if unit == "player" then ShowPlayerState(f, PlayerState()) end
-    self:UpdateDebuffs(f)
+    self:UpdateAuras(f)
 end
 
 function F:DrawAll()
@@ -738,15 +833,8 @@ local function ApplyLayout(f)
     f.powerRight:SetFont(STANDARD_TEXT_FONT, pwFont, "OUTLINE")
     f.powerLeft:SetShown(db.powerHeight >= 8)  -- too thin for text below that
     f.powerRight:SetShown(db.powerHeight >= 8)
-
-    if f.debuffs then
-        -- outside the frame: right under its bottom edge
-        local d = db.debuffs
-        f.debuffs:ClearAllPoints()
-        f.debuffs:SetPoint("TOPLEFT", f, "BOTTOMLEFT", 0, -3)
-        f.debuffs:SetSize(math.max(1, d.perRow * (d.size + 2)), d.size)
-        for i, icon in ipairs(f.debuffs.icons) do PlaceIcon(f, icon, i, d) end
-    end
+    -- buff and debuff boxes: placed by UpdateAuras (their place depends on how
+    -- many icons show), which runs on the redraw right after this
 end
 
 -- Shown / hidden. Locked: the game shows the frame only while its unit exists.
@@ -919,9 +1007,12 @@ local function CreateUnitFrame(unit)
     f.dragHint:SetText(F.LABELS[unit] .. " (drag)")
     f.dragHint:Hide()
 
-    if F.DEBUFF_UNITS[unit] then
-        f.debuffs = CreateFrame("Frame", nil, f) -- a plain frame; moves and hides with the unit frame
-        f.debuffs.icons = {}
+    -- one box for debuffs, one for buffs: plain frames, they move and hide with the unit frame
+    f.auras = {}
+    for _, kind in ipairs(F.AURA_KINDS) do
+        local box = CreateFrame("Frame", nil, f)
+        box.kind, box.icons, box.count = kind, {}, 0
+        f.auras[kind] = box
     end
 
     frames[unit] = f
