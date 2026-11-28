@@ -41,6 +41,11 @@ D.names = {
     [NEXUS] = "Nexus Crystal",
 }
 
+-- Every material, in a fixed order (the own AH scan looks these up).
+D.MATERIALS = {}
+for id in pairs(D.names) do D.MATERIALS[#D.MATERIALS + 1] = id end
+table.sort(D.MATERIALS)
+
 -- Material kind, for the Salvager comparison in /dei stats.
 D.kinds = {}
 for _, id in ipairs({ STRANGE, SOUL, VISION, DREAM, ILLUSION }) do D.kinds[id] = "dust" end

@@ -1,10 +1,10 @@
 ## Interface: 16001
 ## Title: DisenchantInfo
-## Notes: Item tooltips show what an item disenchants into: chance, chance with the Arcane Salvager (learned from your own disenchants), vendor and TSM auction price. /dei
+## Notes: Item tooltips show what an item disenchants into: chance, chance with the Arcane Salvager (learned from your own disenchants), vendor and auction price (Auctionator, own AH scan or TSM). /dei
 ## Author: gotcha81
-## Version: 0.2.2
+## Version: 0.3.0
 ## IconTexture: Interface\Icons\INV_Enchant_Disenchant
-## OptionalDeps: TradeSkillMaster
+## OptionalDeps: Auctionator, TradeSkillMaster
 ## SavedVariables: DisenchantInfoDB
 ## AddonCompartmentFunc: DisenchantInfo_OnAddonCompartmentClick
 ## AddonCompartmentFuncOnEnter: DisenchantInfo_OnAddonCompartmentEnter
@@ -15,6 +15,7 @@
 Core.lua
 Data.lua
 Logger.lua
+Prices.lua
 Tooltip.lua
 Options.lua
 Commands.lua

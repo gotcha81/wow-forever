@@ -6,6 +6,7 @@ local _, ns = ...
 local HELP = {
     "/dei : open the settings",
     "/dei salvager : Arcane Salvager auto / on / off (or: /dei salvager auto | on | off)",
+    "/dei scan : look up the materials' AH prices now (Auction House open)",
     "/dei stats : what you have logged, without vs with the Salvager",
     "/dei buffs : your buffs now (to find a Salvager buff)",
     "/dei errors : caught errors (/dei errors clear empties the list)",
@@ -23,6 +24,8 @@ SlashCmdList.DISENCHANTINFO = ns.Safe("slash command", function(msg)
         else
             ns.Logger:CycleSalvager()
         end
+    elseif cmd == "scan" then
+        ns.Prices:Scan(true)
     elseif cmd == "stats" then
         ns.ShowCopy("DisenchantInfo stats (Ctrl+A, Ctrl+C to copy)", ns.Logger:StatsReport())
     elseif cmd == "buffs" then

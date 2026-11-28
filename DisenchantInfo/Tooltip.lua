@@ -9,8 +9,9 @@
 --     ...the same lines, from your own disenchants with the Salvager
 --   table (unverified) - logged 4 / 0 with Salvager (20 needed)
 --
--- Line: icon, material, chance, vendor price, AH price (TSM DBMarket). Without TSM a
--- line ends after the vendor price. The Arcane Salvager part shows what you got with
+-- Line: icon, material, chance, vendor price, AH price (Prices.lua: Auctionator, then
+-- our own AH scan, then TSM). Without any AH price source a line ends after the
+-- vendor price. A grey line at the end says where the AH prices came from. The Arcane Salvager part shows what you got with
 -- it, once enough disenchants with it are logged for this kind of item.
 
 local _, ns = ...
@@ -35,15 +36,6 @@ local function VendorPrice(itemID)
     return sell
 end
 
-local function HasTSM()
-    return type(TSM_API) == "table" and type(TSM_API.GetCustomPriceValue) == "function"
-end
-
-local function AuctionPrice(itemID)
-    local ok, value = pcall(TSM_API.GetCustomPriceValue, "DBMarket", "i:" .. itemID)
-    if ok and type(value) == "number" and value > 0 then return value end
-    return nil
-end
 
 local function KnowsDisenchant()
     local id = ns.Data.DISENCHANT_SPELL
@@ -82,25 +74,32 @@ local function Icon(itemID)
     return icon and ("|T" .. icon .. ":0|t ") or ""
 end
 
--- One section: a line per material, then the average worth.
-local function AddRows(tooltip, rows, tsm)
-    local worth = { vendor = 0, ah = 0, vendorOk = true, ahOk = tsm }
+-- One section: a line per material, then the average worth. `seen` collects where
+-- the AH prices came from (and the oldest own-scan time) for the line at the end.
+local function AddRows(tooltip, rows, ahOn, seen)
+    local worth = { vendor = 0, ah = 0, vendorOk = true, ahOk = ahOn }
     for _, r in ipairs(rows) do
         local qty = ""
         if ns.db.showQty then
             qty = r.min == r.max and (" x" .. r.min) or (" x" .. r.min .. "-" .. r.max)
         end
-        local vendor, ah = VendorPrice(r.id), tsm and AuctionPrice(r.id) or nil
+        local vendor = VendorPrice(r.id)
+        local ah, source, seenAt
+        if ahOn then ah, source, seenAt = ns.Prices:Get(r.id) end
+        if source then
+            seen[source] = true
+            if seenAt and (not seen.oldest or seenAt < seen.oldest) then seen.oldest = seenAt end
+        end
         local line = ("  %s%s%s%s|r - %s%s|r - %s"):format(Icon(r.id), WHITE, ns.Data.Name(r.id), qty,
             GOLD, Percent(r.chance), Money(vendor))
-        if tsm then line = line .. " - " .. (ah and Money(ah) or "no AH data") end
+        if ahOn then line = line .. " - " .. (ah and Money(ah) or "no AH data") end
         tooltip:AddLine(line)
         if vendor then worth.vendor = worth.vendor + r.chance / 100 * r.avg * vendor else worth.vendorOk = false end
         if ah then worth.ah = worth.ah + r.chance / 100 * r.avg * ah else worth.ahOk = false end
     end
     if ns.db.showTotal and #rows > 0 then
         local line = "  Average worth - " .. (worth.vendorOk and Money(worth.vendor) or "?")
-        if tsm then line = line .. " - " .. (worth.ahOk and Money(worth.ah) or "?") end
+        if ahOn then line = line .. " - " .. (worth.ahOk and Money(worth.ah) or "?") end
         tooltip:AddLine(GOLD .. line .. "|r")
     end
 end
@@ -109,7 +108,8 @@ function T:Add(tooltip, link)
     if ns.db.showFor ~= "all" and not KnowsDisenchant() then return end
     local info = ns.Data.Describe(link)
     if not info then return end
-    local tsm = HasTSM()
+    local ahOn = ns.Prices:HasAny()
+    local seen = {}
     local needed = ns.db.minSamples
     local base = ns.Logger:Learned(info.key, "base")
     local fromLog = base ~= nil
@@ -122,18 +122,23 @@ function T:Add(tooltip, link)
     if #base == 0 then
         tooltip:AddLine(GREY .. "  No data yet for this item level. Disenchant one to learn it.|r")
     else
-        AddRows(tooltip, base, tsm)
+        AddRows(tooltip, base, ahOn, seen)
     end
 
     tooltip:AddLine("Disenchant (Arcane Salvager)", 1, 0.82, 0)
     if salv then
-        AddRows(tooltip, salv, tsm)
+        AddRows(tooltip, salv, ahOn, seen)
     else
         tooltip:AddLine(("%s  Not known yet: %d of %d disenchants with the Salvager logged.|r"):format(GREY, nSalv, needed))
     end
 
     tooltip:AddLine(("%s%s - logged %d / %d with Salvager (%d needed)|r"):format(GREY,
         fromLog and "your log" or "table (unverified)", nBase, nSalv, needed))
+    local from = {}
+    if seen.Auctionator then from[#from + 1] = "Auctionator" end
+    if seen.scan then from[#from + 1] = "own AH scan, " .. ns.Prices:Age(seen.oldest) .. " old" end
+    if seen.TSM then from[#from + 1] = "TSM" end
+    if #from > 0 then tooltip:AddLine(GREY .. "AH prices: " .. table.concat(from, ", ") .. "|r") end
     if ns.db.salvager == "on" then
         tooltip:AddLine("|cff40ff40Arcane Salvager is set ON by hand (/dei salvager)|r")
     end

@@ -168,12 +168,14 @@ ns.defaults = {
     chatLog     = true,         -- a chat line after each logged disenchant
     minSamples  = 20,           -- logged disenchants needed before your own % replace the table %
     salvager    = "auto",       -- "auto" (detect), "on" (always count as with Salvager), "off"
+    autoScan    = true,         -- look up the materials' AH prices when the Auction House opens
+    ahPrices    = {},           -- own AH scan: [itemID] = { price = copper, time = seen }, see Prices.lua
     stats       = {},           -- learned results, see Logger.lua
     log         = {},           -- the last disenchants in full (for working out the Salvager)
     errorLog    = {},
 }
 
-local NO_DEEP = { stats = true, log = true, errorLog = true }
+local NO_DEEP = { stats = true, log = true, errorLog = true, ahPrices = true }
 
 local function ApplyDefaults(db, defaults)
     for k, v in pairs(defaults) do
@@ -208,6 +210,7 @@ events:SetScript("OnEvent", ns.Safe("events", function(self, event, arg1)
         ns.Safe("create settings", function() ns.Options:Create() end)()
         ns.Safe("tooltip hook", function() ns.Tooltip:Hook() end)()
         ns.Safe("disenchant logger", function() ns.Logger:Start() end)()
+        ns.Safe("AH prices", function() ns.Prices:Start() end)()
     end
 end))
 

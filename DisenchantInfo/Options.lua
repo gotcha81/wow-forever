@@ -103,9 +103,18 @@ function O:Create()
     Check(panel, "Show the \"Average worth\" line", 20, y,
         function() return db.showTotal end, function(v) db.showTotal = v end)
     y = y - 26
-    local tsm = (type(TSM_API) == "table") and "|cff40ff40TSM found|r: AH prices are TSM's DBMarket."
-        or "|cff999999TSM not found: no AH price (lines end after the vendor price).|r"
-    Label(panel, tsm, 24, y - 4, "GameFontHighlightSmall")
+
+    y = y - 10
+    Label(panel, "AH prices", 16, y, "GameFontNormal")
+    y = y - 24
+    Check(panel, "Look up the materials' AH prices when the Auction House opens (at most every 15 min)", 20, y,
+        function() return db.autoScan end, function(v) db.autoScan = v end)
+    y = y - 22
+    local P = ns.Prices
+    local function Found(yes, name) return (yes and "|cff40ff40" or "|cff999999") .. name .. (yes and " found|r" or " not found|r") end
+    Label(panel, "Used in this order: " .. Found(P:HasAuctionator(), "Auctionator") .. ", own scan ("
+        .. (P:CanScan() and "/dei scan at the AH" or "|cffff8040not possible on this client|r") .. "), "
+        .. Found(P:HasTSM(), "TSM") .. ".", 24, y - 4, "GameFontHighlightSmall")
 
     y = y - 36
     Label(panel, "Learning", 16, y, "GameFontNormal")

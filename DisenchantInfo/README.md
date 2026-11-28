@@ -18,8 +18,18 @@ your log - logged 34 / 21 with Salvager (20 needed)
 Each line is: **icon, material, chance, vendor price, AH price**. The **Arcane Salvager**
 part shows the same lines with the Salvager.
 
-- The **AH price** comes from TradeSkillMaster (DBMarket). Without TSM there is no
-  AH column: the lines end after the vendor price.
+- The **AH price** comes from the first of these that has one:
+  1. **Auctionator**, if installed (run its scan at the Auction House).
+  2. **Own scan**: when you open the Auction House, DisenchantInfo looks up only the
+     enchanting materials (at most once per 15 minutes; `/dei scan` forces it) and
+     saves the lowest buyout. Can be switched off in the settings.
+  3. **TradeSkillMaster** (DBMarket). Its market prices come from the TSM desktop app,
+     which may not cover Forever realms.
+
+  A grey line under the lines says where the prices came from (and how old the own
+  scan is). With no source yet there is no AH column: the lines end after the vendor price.
+- The **vendor price** is what the game says a merchant pays. For dust and essences
+  that is often just a copper or two.
 - **Average worth** is what one disenchant of this item gives on average
   (chance x amount x price), at vendor and on the AH.
 - The amount per material (x1-2) can be switched on in the settings.
@@ -53,6 +63,7 @@ to switch. Every tooltip reminds you while it's On by hand.
 |---|---|
 | `/dei` | settings (also: Options > AddOns > DisenchantInfo, or click it in the addon menu) |
 | `/dei salvager` | Salvager auto > on > off (or `/dei salvager on`) |
+| `/dei scan` | look up the materials' AH prices now (Auction House open) |
 | `/dei stats` | what's logged, without vs with the Salvager |
 | `/dei buffs` | your buffs right now (to find the Salvager's buff) |
 | `/dei errors` | caught errors |
