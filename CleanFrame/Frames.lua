@@ -644,7 +644,7 @@ local function ShowPlaceholder(f)
     f.heal:Hide(); f.cost:Hide()
     f.name:SetText(F.LABELS[f.unit])
     f.class:SetText(f.unit == "player" and "" or "|cffffd100Elite|r")
-    ShowPvP(f, Faction("player")) -- sample crest
+    ShowPvP(f, PvPFaction("player")) -- only when you really are flagged
     f.health:SetMinMaxValues(0, 100); f.health:SetValue(75)
     f.health:SetStatusBarColor(0, 0.8, 0)
     f.healthLeft:SetText(BarText(s.healthLeft, 7500, 10000))
@@ -695,7 +695,7 @@ local function ShowTest(f)
 
     SetNameLevel(f, t.name or UnitName("player") or "Player", t.level or UnitLevel("player"))
     f.class:SetText(t.tag or "")
-    ShowPvP(f, Faction("player")) -- sample crest
+    ShowPvP(f, PvPFaction("player")) -- only when you really are flagged
     f.health:SetMinMaxValues(0, t.max); f.health:SetValue(hp)
     if s.healthColor == "class" and f.unit == "player" then
         SetHealthColor(f, ClassColor("player"))
