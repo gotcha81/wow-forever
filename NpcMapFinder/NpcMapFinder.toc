@@ -2,7 +2,7 @@
 ## Title: NPC Map Finder
 ## Notes: Search any NPC by name in the world map's top bar (OpenMap) and pin all its spots, with the route of NPCs that walk around. /nmf
 ## Author: gotcha81
-## Version: 0.1.1
+## Version: 0.1.2
 ## IconTexture: Interface\Icons\INV_Misc_Spyglass_03
 ## Dependencies: OpenMap, QuestieDB
 ## OptionalDeps: Questie

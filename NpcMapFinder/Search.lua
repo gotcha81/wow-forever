@@ -25,35 +25,69 @@ local keep = false -- "Keep pinned": unticked at every login (the user's default
 
 function S:KeepPinned() return keep end
 
-local function TitleText(border)
-    local c = border and border.TitleContainer
-    return (c and c.TitleText) or (border and border.TitleText) or nil
+-- The top bar's row: the height of the window's close button (it sits in the bar).
+local function BarY(map)
+    local border = map.BorderFrame
+    for _, b in ipairs({ border and border.CloseButton, border and border.MaximizeMinimizeFrame, map.NavBar }) do
+        if b and b.IsVisible and b:IsVisible() then
+            local _, y = b:GetCenter()
+            if y then return y end
+        end
+    end
 end
 
--- where the title's text ends (screen x), or nil
-local function TitleEnd(title)
-    if not (title and title:IsShown() and title.GetStringWidth) then return nil end
-    local sw = title:GetStringWidth()
-    if not sw or sw <= 0 then return nil end
-    local j = title.GetJustifyH and title:GetJustifyH() or "CENTER"
-    if j == "LEFT" then
-        local l = title:GetLeft()
-        return l and l + sw
-    elseif j == "RIGHT" then
-        return title:GetRight()
+local function Visible(region)
+    return region:IsVisible() and (region:GetEffectiveAlpha() or 0) > 0.05
+end
+
+-- Where the bar's text ends (screen x) and its row (screen y): the right end of the last
+-- visible text in the bar's row, left of `limit` (whoever draws it: the game's map
+-- title, its navigation bar, another addon). Not text in edit boxes (search boxes).
+function S:TextEnd(map, barY, limit)
+    local best, bestY, bestName
+    local skip = { [map.ScrollContainer or 0] = true, [self.holder or 0] = true,
+                   [QuestMapFrame or 0] = true }
+    local function Check(fs, where)
+        if not (fs.GetText and Visible(fs)) then return end
+        local text = fs:GetText()
+        if type(text) ~= "string" or (issecretvalue and issecretvalue(text)) or text:match("^%s*$") then return end
+        local cx, cy = fs:GetCenter()
+        if not cy or math.abs(cy - barY) > 12 then return end
+        local sw = fs:GetStringWidth() or 0
+        local j = fs.GetJustifyH and fs:GetJustifyH() or "CENTER"
+        local right
+        if j == "LEFT" then right = (fs:GetLeft() or 0) + sw
+        elseif j == "RIGHT" then right = fs:GetRight()
+        else right = cx + sw / 2 end
+        if right and right < limit and (not best or right > best) then
+            best, bestY, bestName = right, cy, where .. ': "' .. text:sub(1, 40) .. '"'
+        end
     end
-    local cx = title:GetCenter()
-    return cx and cx + sw / 2
+    local function Walk(frame, depth, where)
+        if skip[frame] or frame:GetObjectType() == "EditBox" or not frame:IsVisible() then return end
+        for _, r in ipairs({ frame:GetRegions() }) do
+            if r:GetObjectType() == "FontString" then Check(r, where) end
+        end
+        if depth >= 5 then return end
+        for _, child in ipairs({ frame:GetChildren() }) do
+            local name = child.GetDebugName and child:GetDebugName() or "?"
+            Walk(child, depth + 1, where .. "." .. (name:match("[^%.]*$") or "?"))
+        end
+    end
+    Walk(map, 0, "WorldMapFrame")
+    self.found = bestName
+    return best, bestY
 end
 
 -- the left edge of the next box or button in the top bar after `from` (screen x)
-function S:RightLimit(from, barTop)
+function S:RightLimit(from, barY)
     local map = WorldMapFrame
     local best
     local function consider(f)
-        if not (f and f ~= self.box and f.IsShown and f:IsShown() and f.GetLeft) then return end
-        local l, top = f:GetLeft(), f:GetTop()
-        if l and top and l > from and math.abs(top - barTop) < 30 and (not best or l < best) then best = l end
+        if not (f and f ~= self.box and f.IsVisible and f:IsVisible() and f.GetLeft) then return end
+        local l = f:GetLeft()
+        local _, cy = f:GetCenter()
+        if l and cy and l > from and math.abs(cy - barY) < 15 and (not best or l < best) then best = l end
     end
     local border = map.BorderFrame
     if border then
@@ -76,24 +110,24 @@ end
 
 function S:Place()
     local map = WorldMapFrame
-    local title = TitleText(map.BorderFrame)
     local mapLeft, mapTop = map:GetLeft(), map:GetTop()
-    if not (mapLeft and mapTop) then return end
-    local endX = TitleEnd(title) or (mapLeft + 260)
-    local _, cy = title and title:GetCenter()
-    cy = cy or (mapTop - 12)
-    -- the separator in the title's own font
+    local barY = BarY(map)
+    if not (mapLeft and mapTop and barY) then return end
+    local limit = self:RightLimit(mapLeft, barY)
+    local endX, textY = self:TextEnd(map, barY, limit)
+    endX = endX or (mapLeft + 260)
+    local cy = textY or barY
     local sep = self.sep
-    if title and title.GetFontObject and title:GetFontObject() then sep:SetFontObject(title:GetFontObject()) end
     sep:ClearAllPoints()
     sep:SetPoint("LEFT", map, "TOPLEFT", endX - mapLeft + GAP, cy - mapTop)
     local boxLeft = endX + GAP + (sep:GetStringWidth() or 4) + GAP
     local keepW = 22 + (self.keep.label:GetStringWidth() or 60) + GAP
-    local right = self:RightLimit(boxLeft, mapTop)
+    local right = self:RightLimit(boxLeft, barY)
     local width = math.max(BOX_MIN, math.min(BOX_MAX, (right - GAP) - boxLeft - keepW))
     self.box:ClearAllPoints()
     self.box:SetPoint("LEFT", map, "TOPLEFT", boxLeft - mapLeft + 4, cy - mapTop)
     self.box:SetWidth(width)
+    self.placedAfter = self.found
 end
 
 ---------------------------------------------------------------------------------------
@@ -298,7 +332,7 @@ function S:Create()
     holder:SetScript("OnUpdate", function(_, dt)
         wait = wait - dt
         if wait > 0 then return end
-        wait = 0.2
+        wait = 0.5
         SafePlace()
     end)
     SafePlace()
