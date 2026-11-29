@@ -182,19 +182,27 @@ end
 -- Filter menu: Show (Crafting Info) All / Learned / Not learned
 ---------------------------------------------------------------------------------------
 
+local picked -- the last choice made in our filter part (if the game can't tell us)
+
 local function ShowMode()
     local T = C_TradeSkillUI
-    local learned = T.GetShowLearned and T.GetShowLearned()
-    local unlearned = T.GetShowUnlearned and T.GetShowUnlearned()
+    if not (T.GetShowLearned and T.GetShowUnlearned) then return picked end
+    local learned, unlearned = T.GetShowLearned(), T.GetShowUnlearned()
     if learned and unlearned then return "all" end
     if learned then return "learned" end
     if unlearned then return "unlearned" end
+    return picked
 end
+
+local Own -- the own not-learned list, below
 
 local function SetShowMode(mode)
     local T = C_TradeSkillUI
+    picked = mode
     T.SetShowLearned(mode ~= "unlearned")
     T.SetShowUnlearned(mode ~= "learned")
+    -- the game's list rebuilds a moment later; then see whether it shows them
+    C_Timer.After(0.3, ns.Safe("not learned list", function() Own:Update() end))
 end
 
 local function HookFilter()
@@ -240,6 +248,186 @@ local function CreateScanButton()
     end)
     b:SetScript("OnLeave", GameTooltip_Hide)
     found.scan = true
+end
+
+---------------------------------------------------------------------------------------
+-- Own not-learned list
+--
+-- WoW Forever's window can come up empty with "Not learned" (it hides the learned
+-- recipes but doesn't list the unlearned ones), although the game does give them to
+-- addons. Then this list is drawn in the empty recipe list, looking like the game's:
+-- not-learned recipes (greyed), profit on the right when known, click for reagents.
+---------------------------------------------------------------------------------------
+
+Own = { rows = {}, expanded = {} }
+local OWN_ROW = 20
+
+-- How many recipes the game's list shows now, and how many of them are not learned.
+local function NativeCounts()
+    local box = Box()
+    local provider = box and box.GetDataProvider and box:GetDataProvider()
+    if not (provider and provider.ForEach) then return nil end
+    local all, unlearned = 0, 0
+    pcall(provider.ForEach, provider, function(node)
+        local data = node and node.GetData and node:GetData()
+        local info = data and data.recipeInfo
+        if info then
+            all = all + 1
+            if not info.learned then unlearned = unlearned + 1 end
+        end
+    end, false)
+    return all, unlearned
+end
+I.NativeCounts = NativeCounts
+
+local function OwnEntries()
+    local R = ns.Professions
+    local out = {}
+    for _, rec in ipairs((R.current and R:List(R.current)) or {}) do
+        if rec.learned == false then
+            local cost, missing, rows, net, profit = Numbers(rec)
+            out[#out + 1] = { rec = rec, cost = cost, missing = missing, rows = rows, net = net, profit = profit }
+        end
+    end
+    -- known profit first (highest on top), then by name
+    table.sort(out, function(a, b)
+        if (a.profit ~= nil) ~= (b.profit ~= nil) then return a.profit ~= nil end
+        if a.profit and b.profit and a.profit ~= b.profit then return a.profit > b.profit end
+        return (a.rec.name or "") < (b.rec.name or "")
+    end)
+    return out
+end
+
+function Own:Create()
+    local box = Box()
+    if self.frame or not box then return end
+    local f = CreateFrame("Frame", nil, List())
+    f:SetAllPoints(box)
+    f:SetFrameLevel(box:GetFrameLevel() + 10)
+    f:Hide()
+    self.frame = f
+    local ok, scroll = pcall(CreateFrame, "ScrollFrame", nil, f, "ScrollFrameTemplate")
+    if not ok then scroll = CreateFrame("ScrollFrame", nil, f, "UIPanelScrollFrameTemplate") end
+    scroll:SetPoint("TOPLEFT", 0, 0)
+    scroll:SetPoint("BOTTOMRIGHT", -18, 18)
+    self.content = CreateFrame("Frame", nil, scroll)
+    self.content:SetSize(10, 10)
+    scroll:SetScrollChild(self.content)
+    scroll:SetScript("OnSizeChanged", function(s, w) self.content:SetWidth(w) end)
+    f.note = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    f.note:SetPoint("BOTTOMLEFT", 6, 2)
+    f.note:SetPoint("BOTTOMRIGHT", -6, 2)
+    f.note:SetJustifyH("LEFT")
+    f.note:SetWordWrap(false)
+end
+
+local function Atlas(tex, name, r, g, b, a)
+    if not (tex.SetAtlas and C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(name)) then
+        tex:SetColorTexture(r, g, b, a)
+        return
+    end
+    tex:SetAtlas(name)
+end
+
+function Own:Row(i)
+    local r = self.rows[i]
+    if r then return r end
+    r = CreateFrame("Button", nil, self.content)
+    r:SetHeight(OWN_ROW)
+    r:SetPoint("TOPLEFT", 0, -(i - 1) * OWN_ROW)
+    r:SetPoint("RIGHT", self.content, "RIGHT", 0, 0)
+    r.hl = r:CreateTexture(nil, "HIGHLIGHT")
+    r.hl:SetAllPoints()
+    Atlas(r.hl, "Professions_Recipe_Hover", 1, 1, 1, 0.08)
+    r.label = r:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    r.label:SetPoint("LEFT", 8, 0)
+    r.label:SetPoint("RIGHT", -70, 0)
+    r.label:SetJustifyH("LEFT")
+    r.label:SetWordWrap(false)
+    r.right = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    r.right:SetPoint("RIGHT", -6, 0)
+    r.right:SetJustifyH("RIGHT")
+    r:SetScript("OnClick", ns.Safe("not learned row", function(self)
+        if self.recipe then
+            Own.expanded[self.recipe] = not Own.expanded[self.recipe] or nil
+            Own:Fill()
+        end
+    end))
+    r:SetScript("OnEnter", ns.Safe("not learned tooltip", function(self)
+        if not self.itemID then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetItemByID(self.itemID)
+        if self.entry then
+            local e = self.entry
+            GameTooltip:AddLine(" ")
+            GameTooltip:AddLine("Crafting Info (not learned)", 1, 0.82, 0)
+            if #e.rows > 0 then
+                GameTooltip:AddDoubleLine("Cost", ns.Money(e.cost) .. (e.missing and " +?" or ""), 1, 1, 1, 1, 1, 1)
+            end
+            if e.net then GameTooltip:AddDoubleLine("AH (after 5% cut)", ns.Money(e.net), 1, 1, 1, 1, 1, 1) end
+            if e.profit then GameTooltip:AddDoubleLine("Profit", Signed(e.profit), 1, 1, 1, 1, 1, 1) end
+            GameTooltip:AddLine("Click to show its reagents.", 0.6, 0.6, 0.6)
+        end
+        GameTooltip:Show()
+    end))
+    r:SetScript("OnLeave", GameTooltip_Hide)
+    self.rows[i] = r
+    return r
+end
+
+function Own:Fill()
+    if not self.frame then return end
+    local list = OwnEntries()
+    local n = 0
+    for _, e in ipairs(list) do
+        n = n + 1
+        local r = self:Row(n)
+        r.recipe, r.itemID, r.entry = e.rec.name, e.rec.out, e
+        r.label:SetFontObject("GameFontHighlight")
+        r.label:SetText(GREY .. (Own.expanded[e.rec.name] and "- " or "+ ") .. (e.rec.name or "?") .. "|r")
+        r.right:SetText(e.profit and Signed(e.profit) or "")
+        r:Show()
+        if Own.expanded[e.rec.name] then
+            for _, c in ipairs(e.rows) do
+                n = n + 1
+                local s = self:Row(n)
+                s.recipe, s.itemID, s.entry = nil, c.id, nil
+                s.label:SetFontObject("GameFontHighlightSmall")
+                s.label:SetText("      " .. Icon(c.id) .. ns.Data.Name(c.id) .. " x" .. c.n)
+                s.right:SetText(c.cost and (ns.Money(c.cost) .. (c.tag == "vendor" and (GREY .. " (v)|r") or ""))
+                    or (GREY .. "?|r"))
+                s:Show()
+            end
+        end
+    end
+    for i = n + 1, #self.rows do self.rows[i]:Hide() end
+    self.content:SetHeight(math.max(10, n * OWN_ROW))
+    local priced = 0
+    for _, e in ipairs(list) do if e.profit then priced = priced + 1 end end
+    self.frame.note:SetText(("%d not learned (%d with profit) - Crafting Info list"):format(#list, priced))
+end
+
+-- Show the own list when "Not learned" is picked and the game's list has none of them.
+function Own:Update()
+    if not installed then return end
+    local mode = ShowMode()
+    local all, unlearned = NativeCounts()
+    I.lastCheck = { mode = mode, all = all, unlearned = unlearned }
+    local R = ns.Professions
+    local have = false
+    for _, rec in ipairs((R.current and R:List(R.current)) or {}) do
+        if rec.learned == false then have = true; break end
+    end
+    local want = mode == "unlearned" and have and (unlearned or 0) == 0
+    if not want then
+        if self.frame then self.frame:Hide() end
+        return
+    end
+    self:Create()
+    if not self.frame then return end
+    found.ownList = true
+    self.frame:Show()
+    self:Fill()
 end
 
 ---------------------------------------------------------------------------------------
@@ -289,6 +477,7 @@ function I:Refresh()
     builtFor = nil
     DecorateAll()
     if selected then ShowDetails(selected) end
+    Own:Update()
 end
 
 function I:Start()
@@ -319,6 +508,10 @@ function I:Report()
         "Filter menu opened with our options this session: " .. tostring(filterSeen),
         "Details box shown this session: " .. tostring(found.details == true),
         "Scan button: " .. yn(found.scan),
+        "Last 'Not learned' check: " .. (I.lastCheck and ("mode " .. tostring(I.lastCheck.mode)
+            .. ", game's list shows " .. tostring(I.lastCheck.all) .. " recipes, "
+            .. tostring(I.lastCheck.unlearned) .. " of them not learned") or "none yet"),
+        "Own not-learned list used this session: " .. tostring(found.ownList == true),
         "Separate panel in use instead: " .. tostring(not I:Active()),
     }, "\n")
 end

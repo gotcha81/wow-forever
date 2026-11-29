@@ -100,6 +100,9 @@ Crafting Info builds into the game's own profession window:
 - **Selected recipe**: a Crafting Info block in the details with the crafting **cost**,
   **AH (after 5% cut)**, **profit** and each reagent with its price ("(v)" = vendor price).
 - **Filter** (the game's Filter menu): **Show (Crafting Info)**: All / Learned / **Not learned**.
+  If the game's list comes up empty with Not learned (WoW Forever's window may not list
+  them), Crafting Info draws its own not-learned list there: greyed recipes, profit on the
+  right when known (highest first), click a recipe for its reagents, hover for cost / AH / profit.
 - **Scan AH: not learned** (under the recipe list) looks up the reagents and products of
   this profession's not-learned recipes (not vendor items, not BoP products), so their
   profit can show. The normal AH scan stays short (learned recipes only). With the AH
