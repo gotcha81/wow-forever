@@ -419,6 +419,7 @@ function Own:Update()
         if rec.learned == false then have = true; break end
     end
     local want = mode == "unlearned" and have and (unlearned or 0) == 0
+    self:NoResultsText(not want)
     if not want then
         if self.frame then self.frame:Hide() end
         return
@@ -428,6 +429,35 @@ function Own:Update()
     found.ownList = true
     self.frame:Show()
     self:Fill()
+end
+
+-- The game's "There are no results with your current filters" text sits under our
+-- list: made invisible (alpha 0, so the game showing it again doesn't matter) while
+-- our list is up, back to normal otherwise. Found by its field name, else by its text.
+local function FindNoResults()
+    local list = List()
+    if not list then return end
+    local known = list.NoResultsText or (list.ScrollBox and list.ScrollBox.NoResultsText)
+    if known then return known end
+    for _, parent in ipairs({ list, list.ScrollBox }) do
+        for _, region in ipairs({ parent:GetRegions() }) do
+            if region.GetText and region:GetObjectType() == "FontString" then
+                local text = region:GetText()
+                if type(text) == "string" and not (issecretvalue and issecretvalue(text))
+                    and text:lower():find("no results", 1, true) then
+                    return region
+                end
+            end
+        end
+    end
+end
+
+function Own:NoResultsText(visible)
+    if not visible and not self.noResults then self.noResults = FindNoResults() end
+    local fs = self.noResults
+    if not fs then return end
+    found.noResults = true
+    fs:SetAlpha(visible and 1 or 0)
 end
 
 ---------------------------------------------------------------------------------------
@@ -512,6 +542,7 @@ function I:Report()
             .. ", game's list shows " .. tostring(I.lastCheck.all) .. " recipes, "
             .. tostring(I.lastCheck.unlearned) .. " of them not learned") or "none yet"),
         "Own not-learned list used this session: " .. tostring(found.ownList == true),
+        "Game's \"no results\" text found (hidden under our list): " .. tostring(found.noResults == true),
         "Separate panel in use instead: " .. tostring(not I:Active()),
     }, "\n")
 end
