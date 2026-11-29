@@ -88,6 +88,24 @@ Like the item list, this is shared by all characters on this WoW account.
   without limit; visiting the merchant also teaches their price.
 - Enchanting recipes make no item, so there's nothing to hover for them, but their
   reagents are scanned and priced.
+- What a recipe makes that **binds on pickup** is never looked up on the AH.
+
+### The crafting panel
+
+A **Crafting Info** panel opens next to the profession window (its own window; the
+game's profession window isn't changed). Close it with its X; `/cri panel` brings it back.
+
+- **Show**: All / Learned / **Not learned** (default). Not-learned recipes are only
+  listed if the game lists them in its profession window (the current profession
+  window does; the old one only shows learned recipes). The panel says so if none were listed.
+- **Sort**: by profit, name or cost.
+- Each recipe: crafting **cost**, what the product sells for on the **AH after the 5%
+  cut** ("BoP" when it binds on pickup), and the **profit**. Click a recipe to see its
+  reagents with their prices; hover a row for the item's tooltip.
+- **Scan AH: not learned** looks up the reagents and products of this profession's
+  not-learned recipes (not vendor items, not BoP products). The normal AH scan stays
+  short (learned recipes only). With the AH closed, the list is kept and looked up when
+  you next open the AH.
 
 ## Learning from your disenchants
 
@@ -118,6 +136,7 @@ to switch. Every tooltip reminds you while it's On by hand.
 | `/cri` | settings (also: Options > AddOns > Crafting Info, or click it in the addon menu) |
 | `/cri salvager` | Salvager auto > on > off (or `/cri salvager on`) |
 | `/cri scan` | look up AH prices now: materials + your items on all characters (Auction House open) |
+| `/cri panel` | show / hide the crafting panel |
 | `/cri stats` | what's logged, without vs with the Salvager |
 | `/cri buffs` | your buffs right now (to find the Salvager's buff) |
 | `/cri errors` | caught errors |

@@ -37,6 +37,7 @@ local function Money(copper)
     if c > 0 or #parts == 0 then parts[#parts + 1] = c .. "|cffeda55fc|r" end
     return table.concat(parts, " ")
 end
+ns.Money = Money -- also used by the crafting panel
 
 local function VendorPrice(item)
     local sell = select(11, C_Item.GetItemInfo(item))
@@ -209,35 +210,21 @@ end
 -- Crafting: what a reagent costs, and what crafting an item costs vs. its AH price.
 ---------------------------------------------------------------------------------------
 
--- What one reagent costs you: the vendor price for vendor items, else the AH price
--- (the cheaper of the two when both are known). Returns cost, tag ("vendor"/"AH").
-local function ReagentCost(id, seen)
-    local vendor = ns.Professions:VendorBuy(id)
-    local ah, source, seenAt = ns.Prices:Get(id)
-    if ah and (not vendor or ah < vendor) then
-        NoteSource(seen, source, seenAt)
-        return ah, "AH"
-    end
-    if vendor then return vendor, "vendor" end
-end
-
 -- The crafting rows for a recipe; productNet = what one sells for on the AH after the cut.
 local function AddCrafting(tooltip, rec, productNet, seen)
-    local total, missing, rows = 0, false, {}
-    for _, r in ipairs(rec.reagents or {}) do
-        local cost, tag = ReagentCost(r.id, seen)
+    local each, missing, costRows = ns.Professions:Cost(rec)
+    local rows = {}
+    for _, r in ipairs(costRows) do
+        NoteSource(seen, r.source, r.seenAt)
         local right
-        if cost then
-            total = total + cost * r.n
-            right = Money(cost * r.n) .. (tag == "vendor" and (GREY .. " (vendor)|r") or "")
+        if r.cost then
+            right = Money(r.cost) .. (r.tag == "vendor" and (GREY .. " (vendor)|r") or "")
         else
-            missing = true
             right = GREY .. (ns.Professions:IsVendorItem(r.id) and "vendor, price not seen" or "not checked yet") .. "|r"
         end
         rows[#rows + 1] = { ("  %s%s x%s"):format(Icon(r.id), ns.Data.Name(r.id), r.n), right }
     end
     local yield = rec.yield or 1
-    local each = total / yield
     Row(tooltip, yield > 1 and ("Crafting cost (each, makes %s)"):format(yield) or "Crafting cost",
         Money(each) .. (missing and (GREY .. " + ?|r") or ""), 1, 0.82, 0)
     for _, row in ipairs(rows) do Row(tooltip, row[1], row[2]) end
@@ -264,7 +251,10 @@ local function AddMaterial(tooltip, id, rec)
     if buy then Row(tooltip, "Vendor buy (each)", Money(buy)) end
     local vendor = VendorPrice(id)
     Row(tooltip, "Vendor sell (each)", vendor and Money(vendor) or (GREY .. "can't sell|r"))
-    if rec then AddCrafting(tooltip, rec, ah and ah * (1 - ns.Prices.AH_CUT), seen) end
+    if rec then
+        local net = not ns.Professions:IsBoP(id) and ah and ah * (1 - ns.Prices.AH_CUT) or nil
+        AddCrafting(tooltip, rec, net, seen)
+    end
     AddSources(tooltip, seen)
 end
 

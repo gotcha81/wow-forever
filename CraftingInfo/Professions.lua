@@ -5,7 +5,10 @@
 -- enough; again after learning new recipes). Saved account wide in
 -- CraftingInfoDB.recipes[character][profession] = { name, time, list = { recipe, ... } }
 -- where a recipe is { name, out = itemID or nil (enchants make no item), yield,
--- reagents = { { id, n }, ... } } (required reagents only).
+-- learned, reagents = { { id, n }, ... } } (required reagents only). Recipes you
+-- haven't learned are kept too (learned = false) when the game lists them (current
+-- profession window only); they show in the panel, not in tooltips or the normal scan.
+-- Products that bind on pickup are never looked up on the AH.
 --
 -- Vendor reagents: reagents a vendor sells (thread, vials, flux, ...) are not looked
 -- up on the AH. A short built-in list, plus every item a merchant you visit sells
@@ -71,7 +74,7 @@ local function ReadModern()
     local list = {}
     for _, recipeID in ipairs(T.GetAllRecipeIDs() or {}) do
         local info = T.GetRecipeInfo and T.GetRecipeInfo(recipeID)
-        if info and info.learned then
+        if info then
             local ok, s = pcall(T.GetRecipeSchematic, recipeID, false)
             if ok and s then
                 local reagents = {}
@@ -83,7 +86,7 @@ local function ReadModern()
                     end
                 end
                 local out = s.outputItemID
-                list[#list + 1] = { name = info.name or s.name, out = out,
+                list[#list + 1] = { name = info.name or s.name, out = out, learned = info.learned and true or false,
                                     yield = Yield(s.quantityMin, s.quantityMax), reagents = reagents }
             end
         end
@@ -119,7 +122,7 @@ local function ReadClassic(kind)
             end
             local minQ, maxQ = 1, 1
             if api.made then minQ, maxQ = api.made(i) end
-            list[#list + 1] = { name = name, out = IDFromLink(api.link and api.link(i)),
+            list[#list + 1] = { name = name, out = IDFromLink(api.link and api.link(i)), learned = true,
                                 yield = Yield(minQ, maxQ), reagents = reagents }
         end
     end
@@ -133,7 +136,9 @@ local function Save(profName, list)
     if type(mine) ~= "table" then mine = {}; ns.db.recipes[key] = mine end
     profName = profName or "?"
     mine[profName] = { time = time(), list = list }
-    R.index = nil -- rebuilt on the next lookup
+    R.index, R.reagents = nil, nil -- rebuilt on the next lookup
+    R.current = profName
+    if ns.Panel then ns.Panel:Refresh() end
 end
 
 local function ReadOpenWindow(kind)
@@ -178,7 +183,7 @@ local function Index()
         if type(profs) == "table" then
             for _, p in pairs(profs) do
                 for _, rec in ipairs(type(p) == "table" and type(p.list) == "table" and p.list or {}) do
-                    if rec.out then idx[rec.out] = rec end
+                    if rec.out and rec.learned ~= false then idx[rec.out] = rec end
                 end
             end
         end
@@ -199,10 +204,12 @@ function R:ScanItems()
         if type(profs) == "table" then
             for _, p in pairs(profs) do
                 for _, rec in ipairs(type(p) == "table" and type(p.list) == "table" and p.list or {}) do
-                    for _, r in ipairs(rec.reagents or {}) do
-                        if not self:IsVendorItem(r.id) then out[r.id] = true end
+                    if rec.learned ~= false then
+                        for _, r in ipairs(rec.reagents or {}) do
+                            if not self:IsVendorItem(r.id) then out[r.id] = true end
+                        end
+                        if rec.out and not self:IsBoP(rec.out) then out[rec.out] = true end
                     end
-                    if rec.out then out[rec.out] = true end
                 end
             end
         end
@@ -218,7 +225,9 @@ function R:IsReagent(itemID)
             if type(profs) == "table" then
                 for _, p in pairs(profs) do
                     for _, rec in ipairs(type(p) == "table" and type(p.list) == "table" and p.list or {}) do
-                        for _, r in ipairs(rec.reagents or {}) do set[r.id] = true end
+                        if rec.learned ~= false then
+                            for _, r in ipairs(rec.reagents or {}) do set[r.id] = true end
+                        end
                     end
                 end
             end
@@ -228,14 +237,84 @@ function R:IsReagent(itemID)
     return R.reagents[itemID] or false
 end
 
+-- Binds on pickup? (nil-safe: unknown counts as not BoP, so it is looked up)
+function R:IsBoP(itemID)
+    if not itemID then return false end
+    local bind = select(14, C_Item.GetItemInfo(itemID))
+    local bop = (Enum and Enum.ItemBind and Enum.ItemBind.OnAcquire) or 1
+    return bind == bop
+end
+
+-- What one reagent costs you: the vendor price for vendor items, else the AH price
+-- (the cheaper of the two when both are known). cost, tag ("vendor"/"AH"), source, seenAt.
+function R:ReagentCost(id)
+    local vendor = self:VendorBuy(id)
+    local ah, source, seenAt = ns.Prices:Get(id)
+    if ah and (not vendor or ah < vendor) then return ah, "AH", source, seenAt end
+    if vendor then return vendor, "vendor" end
+end
+
+-- What crafting one item of a recipe costs: each (per item made), missing (a reagent
+-- without a price), rows = { { id, n, cost (for n), tag, source, seenAt }, ... }.
+function R:Cost(rec)
+    local total, missing, rows = 0, false, {}
+    for _, r in ipairs(rec.reagents or {}) do
+        local cost, tag, source, seenAt = self:ReagentCost(r.id)
+        if cost then total = total + cost * r.n else missing = true end
+        rows[#rows + 1] = { id = r.id, n = r.n, cost = cost and cost * r.n, tag = tag,
+                            source = source, seenAt = seenAt }
+    end
+    return total / (rec.yield or 1), missing, rows
+end
+
+-- What the product sells for on the AH after the cut: net, or nil + why
+-- ("BoP" / "none" / "unchecked" / "no item").
+function R:ProductValue(rec)
+    if not rec.out then return nil, "no item" end
+    if self:IsBoP(rec.out) then return nil, "BoP" end
+    local price, source, seenAt, none = ns.Prices:Get(rec.out)
+    if price then return price * (1 - ns.Prices.AH_CUT), nil, source, seenAt end
+    return nil, none and "none" or "unchecked", source, seenAt
+end
+
+-- This character's recipes of one profession (the panel's list), or nil.
+function R:List(profName)
+    local mine = ns.db.recipes[CharKey()]
+    local p = type(mine) == "table" and mine[profName]
+    return type(p) == "table" and p.list or nil
+end
+
+-- What the panel's Scan button looks up: reagents (not vendor items) and products
+-- (not BoP) of this profession's not-learned recipes.
+function R:UnlearnedScanItems(profName)
+    local ids = {}
+    for _, rec in ipairs(self:List(profName) or {}) do
+        if rec.learned == false then
+            for _, r in ipairs(rec.reagents or {}) do
+                if not self:IsVendorItem(r.id) then ids[r.id] = true end
+            end
+            if rec.out and not self:IsBoP(rec.out) then ids[rec.out] = true end
+        end
+    end
+    local list = {}
+    for id in pairs(ids) do list[#list + 1] = id end
+    table.sort(list)
+    return list
+end
+
 function R:Start()
     local f = CreateFrame("Frame")
     for _, e in ipairs({ "TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE", "CRAFT_SHOW", "CRAFT_UPDATE",
-                         "MERCHANT_SHOW", "MERCHANT_UPDATE" }) do
+                         "MERCHANT_SHOW", "MERCHANT_UPDATE", "TRADE_SKILL_CLOSE", "CRAFT_CLOSE" }) do
         pcall(f.RegisterEvent, f, e)
     end
     local waiting = {}
     f:SetScript("OnEvent", ns.Safe("profession events", function(_, event)
+        if event == "TRADE_SKILL_CLOSE" or event == "CRAFT_CLOSE" then
+            if ns.Panel then ns.Panel:Hide() end
+            return
+        end
+        if (event == "TRADE_SKILL_SHOW" or event == "CRAFT_SHOW") and ns.Panel then ns.Panel:Show() end
         local kind = (event == "CRAFT_SHOW" or event == "CRAFT_UPDATE") and "craft"
             or (event:sub(1, 8) == "MERCHANT" and "merchant") or "trade"
         if waiting[kind] then return end -- many updates at once: read once, a moment later

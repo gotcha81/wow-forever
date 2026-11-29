@@ -125,6 +125,7 @@ local function Stop(reason)
     queue, current = nil, nil
     ns.db.lastScan = time()
     ns.Print(("AH prices checked: %d of %d found on the AH%s."):format(saved, total, reason or ""))
+    if ns.Panel then ns.Panel:Refresh() end
 end
 
 -- One lookup is done: save what was found (price per key; the keys asked for
@@ -197,6 +198,32 @@ local function BuildQueue()
     return q
 end
 
+local function StartQueue(q, message)
+    queue = q
+    total, saved, current = #queue, 0, nil
+    ns.Print(message)
+    frame:SetScript("OnUpdate", ns.Safe("AH scan", Tick))
+end
+
+-- Looks up a list of item IDs (the panel's "Scan" button). With the AH closed it
+-- is kept and runs when you next open the AH.
+function P:ScanList(ids, label)
+    if not self:CanScan() then
+        ns.Print("this client has no auction house functions addons can use, so no own scan.")
+        return
+    end
+    if #ids == 0 then ns.Print("nothing to look up for " .. label .. "."); return end
+    if not self.ahOpen then
+        ns.db.pendingScan = { ids = ids, label = label }
+        ns.Print(("%d items for %s will be looked up when you open the Auction House."):format(#ids, label))
+        return
+    end
+    if queue then ns.Print("a scan is already running; try again when it's done."); return end
+    local q = {}
+    for _, id in ipairs(ids) do q[#q + 1] = { kind = "mat", id = id } end
+    StartQueue(q, ("checking AH prices for %d items (%s)..."):format(#q, label))
+end
+
 function P:Scan(force)
     if not self:CanScan() then
         if force then ns.Print("this client has no auction house functions addons can use, so no own scan.") end
@@ -208,17 +235,21 @@ function P:Scan(force)
     end
     if queue then return end -- already running
     if not force and ns.db.lastScan and time() - ns.db.lastScan < RESCAN_AFTER then return end
-    queue = BuildQueue()
-    total, saved, current = #queue, 0, nil
-    ns.Print(("checking AH prices: %d disenchant materials, %d of your items, %d crafting reagents and products..."):format(
-        #ns.Data.MATERIALS, total - #ns.Data.MATERIALS - queue.crafting, queue.crafting))
-    frame:SetScript("OnUpdate", ns.Safe("AH scan", Tick))
+    local q = BuildQueue()
+    StartQueue(q, ("checking AH prices: %d disenchant materials, %d of your items, %d crafting reagents and products..."):format(
+        #ns.Data.MATERIALS, #q - #ns.Data.MATERIALS - q.crafting, q.crafting))
 end
 
 local function OnEvent(_, event, arg)
     if event == "AUCTION_HOUSE_SHOW" then
         P.ahOpen = true
-        if ns.db.autoScan then P:Scan(false) end
+        local pending = ns.db.pendingScan
+        if type(pending) == "table" and type(pending.ids) == "table" then
+            ns.db.pendingScan = nil
+            P:ScanList(pending.ids, pending.label or "a saved list")
+        elseif ns.db.autoScan then
+            P:Scan(false)
+        end
     elseif event == "AUCTION_HOUSE_CLOSED" then
         P.ahOpen = false
         Stop(" (the Auction House was closed)")
