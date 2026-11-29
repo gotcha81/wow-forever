@@ -25,13 +25,22 @@ local keep = false -- "Keep pinned": unticked at every login (the user's default
 
 function S:KeepPinned() return keep end
 
+-- Positions are compared in SCREEN units: each frame can have its own scale (the bar's
+-- text sits in a frame drawn at another scale than the map). Text has no
+-- GetEffectiveScale on this client: its frame's.
+local function Scale(obj)
+    if obj.GetEffectiveScale then return obj:GetEffectiveScale() or 1 end
+    local parent = obj.GetParent and obj:GetParent()
+    return parent and parent.GetEffectiveScale and parent:GetEffectiveScale() or 1
+end
+
 -- The top bar's row: the height of the window's close button (it sits in the bar).
 local function BarY(map)
     local border = map.BorderFrame
     for _, b in ipairs({ border and border.CloseButton, border and border.MaximizeMinimizeFrame, map.NavBar }) do
         if b and b.IsVisible and b:IsVisible() then
             local _, y = b:GetCenter()
-            if y then return y end
+            if y then return y * Scale(b) end
         end
     end
 end
@@ -57,16 +66,20 @@ function S:TextEnd(map, barY, limit)
         if not (fs.GetText and Visible(fs)) then return end
         local text = fs:GetText()
         if type(text) ~= "string" or (issecretvalue and issecretvalue(text)) or text:match("^%s*$") then return end
+        local sc = Scale(fs)
         local cx, cy = fs:GetCenter()
-        if not cy or math.abs(cy - barY) > 12 then return end
-        local sw = fs:GetStringWidth() or 0
+        if not cy then return end
+        cx, cy = cx * sc, cy * sc
+        if math.abs(cy - barY) > 12 * sc then return end
+        local sw = (fs:GetStringWidth() or 0) * sc
         local j = fs.GetJustifyH and fs:GetJustifyH() or "CENTER"
         local right
-        if j == "LEFT" then right = (fs:GetLeft() or 0) + sw
-        elseif j == "RIGHT" then right = fs:GetRight()
+        if j == "LEFT" then right = (fs:GetLeft() or 0) * sc + sw
+        elseif j == "RIGHT" then right = (fs:GetRight() or 0) * sc
         else right = cx + sw / 2 end
         if right and right < limit and (not best or right > best) then
             best, bestY, bestName = right, cy, where .. ': "' .. text:sub(1, 40) .. '"'
+            self.barFrame = fs:GetParent()
         end
     end
     local function Walk(frame, depth, where)
@@ -91,8 +104,10 @@ function S:RightLimit(from, barY)
     local best
     local function consider(f)
         if not (f and f ~= self.box and f.IsVisible and f:IsVisible() and f.GetLeft) then return end
+        local sc = Scale(f)
         local l = f:GetLeft()
         local _, cy = f:GetCenter()
+        if l and cy then l, cy = l * sc, cy * sc end
         if l and cy and l > from and math.abs(cy - barY) < 15 and (not best or l < best) then best = l end
     end
     local border = map.BorderFrame
@@ -111,30 +126,46 @@ function S:RightLimit(from, barY)
             end
         end
     end
-    return best or (map:GetRight() and map:GetRight() - 80)
+    return best or (map:GetRight() and (map:GetRight() - 80) * Scale(map))
 end
 
 function S:Place()
     local map = WorldMapFrame
+    local ms = Scale(map)
     local mapLeft, mapTop = map:GetLeft(), map:GetTop()
     local barY = BarY(map)
     if not (mapLeft and mapTop and barY) then return end
+    mapLeft, mapTop = mapLeft * ms, mapTop * ms -- screen units from here on
     local limit = self:RightLimit(mapLeft, barY)
     -- finding the text must never stop the bar from showing: on an error, the fallback spot
     local ok, endX, textY = pcall(self.TextEnd, self, map, barY, limit)
     if not ok then self.found = "error: " .. tostring(endX); endX, textY = nil, nil end
-    endX = endX or (mapLeft + 260)
+    endX = endX or (mapLeft + 260 * ms)
     local cy = textY or barY
+    -- our frames are the map's children: their offsets are in the map's units
+    local function X(screen) return (screen - mapLeft) / ms end
+    local function Y(screen) return (screen - mapTop) / ms end
     local sep = self.sep
     sep:ClearAllPoints()
-    sep:SetPoint("LEFT", map, "TOPLEFT", endX - mapLeft + GAP, cy - mapTop)
-    local boxLeft = endX + GAP + (sep:GetStringWidth() or 4) + GAP
+    sep:SetPoint("LEFT", map, "TOPLEFT", X(endX) + GAP, Y(cy))
+    local boxLeft = X(endX) + GAP + (sep:GetStringWidth() or 4) + GAP   -- map units
     local keepW = 22 + (self.keep.label:GetStringWidth() or 60) + GAP
-    local right = self:RightLimit(boxLeft, barY)
+    local right = X(self:RightLimit(mapLeft + boxLeft * ms, barY))
     local width = math.max(BOX_MIN, math.min(BOX_MAX, (right - GAP) - boxLeft - keepW))
     self.box:ClearAllPoints()
-    self.box:SetPoint("LEFT", map, "TOPLEFT", boxLeft - mapLeft + 4, cy - mapTop)
+    self.box:SetPoint("LEFT", map, "TOPLEFT", boxLeft + 4, Y(cy))
     self.box:SetWidth(width)
+    -- over whatever draws the bar (its frame may sit higher than the map's border)
+    local bar = self.barFrame
+    if bar and bar.GetFrameStrata then
+        local strata, level = bar:GetFrameStrata(), bar:GetFrameLevel() + 10
+        if self.holder:GetFrameStrata() ~= strata then self.holder:SetFrameStrata(strata) end
+        if self.holder:GetFrameLevel() < level then
+            self.holder:SetFrameLevel(level)
+            self.box:SetFrameLevel(level + 1)
+            self.keep:SetFrameLevel(level + 1)
+        end
+    end
     self.placedAfter = self.found
 end
 
