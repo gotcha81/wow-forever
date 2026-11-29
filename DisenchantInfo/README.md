@@ -3,22 +3,27 @@
 For enchanters in WoW Forever: hover over an item and its tooltip shows what it
 disenchants into.
 
+Laid out like TSM: a label on the left, the price on the right.
+
 ```
-Best: Put on the AH (1s 90c)
-  disenchant 1s 76c - vendor 35c - AH 1s 90c after 5% cut
-Disenchant
-  [icon] Strange Dust - 80% - 3c - 1s 20c
-  [icon] Lesser Magic Essence - 20% - 16c - 4s
-  Average worth - 7c - 1s 76c
-Disenchant (Arcane Salvager)
-  [icon] Strange Dust - 70% - 3c - 1s 20c
-  [icon] Lesser Magic Essence - 30% - 16c - 4s
-  Average worth - 7c - 2s 20c
+Best: Put on the AH                        1s 90c
+Vendor                                        35c
+AH (after 5% cut)                          1s 90c
+Inventory                                       3
+  Gotcha (bags 1, bank 1)
+  Altname (bags 1)
+Disenchant value                           1s 76c
+  [icon] Strange Dust (80%)                1s 20c
+  [icon] Lesser Magic Essence (20%)        16c (v)
+Disenchant value (Arcane Salvager)         2s 20c
+  [icon] Strange Dust (70%)                1s 20c
+  [icon] Lesser Magic Essence (30%)        16c (v)
 your log - logged 34 / 21 with Salvager (20 needed)
+AH prices: own AH scan, 2 h old
 ```
 
-Each line is: **icon, material, chance, vendor price, AH price**. The **Arcane Salvager**
-part shows the same lines with the Salvager.
+A material row shows its **AH price**, or its **vendor price marked (v)** when no AH
+price is known. The **Arcane Salvager** part shows the same rows with the Salvager.
 
 - The **AH price** comes from the first of these that has one:
   1. **Auctionator**, if installed (run its scan at the Auction House).
@@ -28,12 +33,13 @@ part shows the same lines with the Salvager.
   3. **TradeSkillMaster** (DBMarket). Its market prices come from the TSM desktop app,
      which may not cover Forever realms.
 
-  A grey line under the lines says where the prices came from (and how old the own
-  scan is). With no source yet there is no AH column: the lines end after the vendor price.
+  A grey line at the bottom says where the prices came from (and how old the own scan is).
 - The **vendor price** is what the game says a merchant pays. For dust and essences
   that is often just a copper or two.
-- **Average worth** is what one disenchant of this item gives on average
-  (chance x amount x price), at vendor and on the AH.
+- **Disenchant value** is what one disenchant of this item gives on average
+  (chance x amount x price).
+- **Inventory**: how many of this item your characters have (bags, bank, worn), per
+  character, for every character on this WoW account.
 - The amount per material (x1-2) can be switched on in the settings.
 - Prices are for one of the material.
 

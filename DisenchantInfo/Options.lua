@@ -100,7 +100,7 @@ function O:Create()
     Check(panel, "Show the amount (x1-2) after each material", 20, y,
         function() return db.showQty end, function(v) db.showQty = v end)
     y = y - 26
-    Check(panel, "Show the \"Average worth\" line", 20, y,
+    Check(panel, "Show the disenchant value (on the right of each section)", 20, y,
         function() return db.showTotal end, function(v) db.showTotal = v end)
     y = y - 26
     Check(panel, "Recommend: disenchant, sell to vendor or put on the AH (on every character)", 20, y,

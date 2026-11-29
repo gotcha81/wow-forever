@@ -125,6 +125,38 @@ function I:Tradeable()
     return out
 end
 
+-- How many of this item (price key "itemID:suffix") your characters have:
+-- total, and a list of { name, bags, bank, equipped } (this character first).
+function I:Counts(priceKey)
+    local total, list = 0, {}
+    local me = CharKey()
+    local myRealm = me:match("%-(.+)$")
+    for key, c in pairs(ns.db.chars) do
+        if type(c) == "table" then
+            local row = { key = key, bags = 0, bank = 0, equipped = 0 }
+            local here = 0
+            for _, part in ipairs({ "bags", "bank", "equipped" }) do
+                local e = type(c[part]) == "table" and c[part][priceKey]
+                if type(e) == "table" then
+                    row[part] = e.count or 1
+                    here = here + row[part]
+                end
+            end
+            if here > 0 then
+                local name, realm = key:match("^(.-)%-(.+)$")
+                row.name = (realm == myRealm) and name or key -- realm only when it differs
+                list[#list + 1] = row
+                total = total + here
+            end
+        end
+    end
+    table.sort(list, function(a, b)
+        if (a.key == me) ~= (b.key == me) then return a.key == me end
+        return a.name < b.name
+    end)
+    return total, list
+end
+
 function I:Start()
     local f = CreateFrame("Frame")
     for _, e in ipairs({ "BAG_UPDATE_DELAYED", "PLAYER_EQUIPMENT_CHANGED", "BANKFRAME_OPENED",

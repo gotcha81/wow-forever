@@ -163,7 +163,7 @@ end
 
 ns.defaults = {
     showFor     = "enchanters", -- "enchanters" (characters that know Disenchant) or "all"
-    showTotal   = true,         -- the "Average worth" line
+    showTotal   = true,         -- the worth of one disenchant on each section's header row
     showQty     = false,        -- "x1-2" after the material name (off: the user wants "icon name %")
     chatLog     = true,         -- a chat line after each logged disenchant
     minSamples  = 20,           -- logged disenchants needed before your own % replace the table %

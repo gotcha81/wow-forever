@@ -1,18 +1,25 @@
--- DisenchantInfo: the lines added to an item's tooltip.
+-- DisenchantInfo: the lines added to an item's tooltip, TSM style: a label on the
+-- left, the price (or number) on the right.
 --
---   Disenchant
---     [icon] Strange Dust - 80% - 3c - 1s 20c
---     [icon] Lesser Magic Essence - 20% - 16c - 4s
---     Average worth - 7c - 1s 76c
---   Disenchant (Arcane Salvager)
---     [icon] Strange Dust - 85% - 3c - 1s 20c
---     ...the same lines, from your own disenchants with the Salvager
+--   Best: Put on the AH                      1s 90c   (green)
+--   Vendor                                      35c
+--   AH (after 5% cut)                        1s 90c
+--   Inventory                                     3
+--     Gotcha (bags 1, bank 1)
+--     Altname (bags 1)
+--   Disenchant value                         1s 76c
+--     [icon] Strange Dust x1-2 (80%)         1s 20c
+--     [icon] Lesser Magic Essence (20%)        4s (v)
+--   Disenchant value (Arcane Salvager)       2s 10c
+--     ...the same rows, from your own disenchants with the Salvager
 --   table (unverified) - logged 4 / 0 with Salvager (20 needed)
+--   AH prices: own AH scan, 2 h old
 --
--- Line: icon, material, chance, vendor price, AH price (Prices.lua: Auctionator, then
--- our own AH scan, then TSM). Without any AH price source a line ends after the
--- vendor price. A grey line at the end says where the AH prices came from. The Arcane Salvager part shows what you got with
--- it, once enough disenchants with it are logged for this kind of item.
+-- Best / Vendor / AH / Inventory show on every character (setting "Recommend").
+-- The disenchant rows follow the "Show the disenchant lines to" setting.
+-- A material's price is its AH price (Prices.lua: Auctionator, own scan, TSM), or
+-- its vendor price marked (v) when no AH price is known. The AH is compared after
+-- its 5% cut; soulbound items can't go there.
 
 local _, ns = ...
 local T = {}
@@ -33,9 +40,8 @@ end
 
 local function VendorPrice(item)
     local sell = select(11, C_Item.GetItemInfo(item))
-    return sell
+    if type(sell) == "number" and sell > 0 then return sell end
 end
-
 
 local function KnowsDisenchant()
     local id = ns.Data.DISENCHANT_SPELL
@@ -74,40 +80,55 @@ local function Icon(itemID)
     return icon and ("|T" .. icon .. ":0|t ") or ""
 end
 
--- One section: a line per material, then the average worth. `seen` collects where
--- the AH prices came from (and the oldest own-scan time) for the line at the end.
-local function AddRows(tooltip, rows, ahOn, seen)
-    local worth = { vendor = 0, ah = 0, vendorOk = true, ahOk = ahOn }
+local function Row(tooltip, left, right, lr, lg, lb)
+    tooltip:AddDoubleLine(left, right or "", lr or 1, lg or 1, lb or 1, 1, 1, 1)
+end
+
+-- Remembers where the AH prices came from (and the oldest own-scan time).
+local function NoteSource(seen, source, seenAt)
+    if not source then return end
+    seen[source] = true
+    if seenAt and (not seen.oldest or seenAt < seen.oldest) then seen.oldest = seenAt end
+end
+
+-- A material's price: the AH price, else the vendor price (vendor = true).
+local function MaterialPrice(id, seen)
+    local ah, source, seenAt = ns.Prices:Get(id)
+    if ah then
+        NoteSource(seen, source, seenAt)
+        return ah, false
+    end
+    local v = VendorPrice(id)
+    if v then return v, true end
+end
+
+-- What one disenchant is worth on average (nil when there are no rows).
+local function Worth(rows, seen)
+    if #rows == 0 then return nil end
+    local total = 0
+    for _, r in ipairs(rows) do
+        total = total + r.chance / 100 * r.avg * (MaterialPrice(r.id, seen) or 0)
+    end
+    return total
+end
+
+-- One disenchant section: the header row with the worth, then a row per material.
+local function AddSection(tooltip, title, rows, seen)
+    Row(tooltip, title, ns.db.showTotal and Money(Worth(rows, seen)) or "", 1, 0.82, 0)
     for _, r in ipairs(rows) do
         local qty = ""
         if ns.db.showQty then
             qty = r.min == r.max and (" x" .. r.min) or (" x" .. r.min .. "-" .. r.max)
         end
-        local vendor = VendorPrice(r.id)
-        local ah, source, seenAt
-        if ahOn then ah, source, seenAt = ns.Prices:Get(r.id) end
-        if source then
-            seen[source] = true
-            if seenAt and (not seen.oldest or seenAt < seen.oldest) then seen.oldest = seenAt end
-        end
-        local line = ("  %s%s%s%s|r - %s%s|r - %s"):format(Icon(r.id), WHITE, ns.Data.Name(r.id), qty,
-            GOLD, Percent(r.chance), Money(vendor))
-        if ahOn then line = line .. " - " .. (ah and Money(ah) or "no AH data") end
-        tooltip:AddLine(line)
-        if vendor then worth.vendor = worth.vendor + r.chance / 100 * r.avg * vendor else worth.vendorOk = false end
-        if ah then worth.ah = worth.ah + r.chance / 100 * r.avg * ah else worth.ahOk = false end
-    end
-    if ns.db.showTotal and #rows > 0 then
-        local line = "  Average worth - " .. (worth.vendorOk and Money(worth.vendor) or "?")
-        if ahOn then line = line .. " - " .. (worth.ahOk and Money(worth.ah) or "?") end
-        tooltip:AddLine(GOLD .. line .. "|r")
+        local price, vendor = MaterialPrice(r.id, seen)
+        local left = ("  %s%s%s (%s)"):format(Icon(r.id), ns.Data.Name(r.id), qty, Percent(r.chance))
+        local right = price and (Money(price) .. (vendor and (GREY .. " (v)|r") or "")) or "?"
+        Row(tooltip, left, right)
     end
 end
 
 ---------------------------------------------------------------------------------------
--- Recommendation: disenchant, sell to a vendor or put on the AH, whichever gives
--- the most. Shown on every character (disenchant then means: send it to your
--- enchanter). The AH is compared after its 5% cut; soulbound items can't go there.
+-- Best / Vendor / AH / Inventory
 ---------------------------------------------------------------------------------------
 
 local BOUND = {}
@@ -127,29 +148,9 @@ local function IsBound(tooltip)
     return false
 end
 
-local function NoteSource(seen, source, seenAt)
-    if not source then return end
-    seen[source] = true
-    if seenAt and (not seen.oldest or seenAt < seen.oldest) then seen.oldest = seenAt end
-end
-
--- What one disenchant is worth: each material at its AH price, or at the vendor
--- price when there is no AH price for it.
-local function DisenchantWorth(rows, seen)
-    if #rows == 0 then return nil end
-    local total = 0
-    for _, r in ipairs(rows) do
-        local ah, source, seenAt = ns.Prices:Get(r.id)
-        NoteSource(seen, source, seenAt)
-        total = total + r.chance / 100 * r.avg * (ah or VendorPrice(r.id) or 0)
-    end
-    return total
-end
-
 local function AddAdvice(tooltip, link, rows, seen)
-    local de = DisenchantWorth(rows, seen)
+    local de = Worth(rows, seen)
     local vendor = VendorPrice(link)
-    if type(vendor) ~= "number" or vendor <= 0 then vendor = nil end
     local ah, ahNote
     if IsBound(tooltip) then
         ahNote = "soulbound"
@@ -169,14 +170,23 @@ local function AddAdvice(tooltip, link, rows, seen)
     for _, o in ipairs({ { "Disenchant", de }, { "Sell to vendor", vendor }, { "Put on the AH", ah } }) do
         if o[2] and (not bestValue or o[2] > bestValue) then best, bestValue = o[1], o[2] end
     end
-    if not best then return end
-    tooltip:AddLine(("Best: %s (%s)"):format(best, Money(bestValue)), 0.25, 1, 0.25)
-    local parts = {
-        "disenchant " .. (de and Money(de) or "?"),
-        "vendor " .. (vendor and Money(vendor) or "can't sell"),
-        "AH " .. (ah and (Money(ah) .. " after 5% cut") or ahNote),
-    }
-    tooltip:AddLine(GREY .. "  " .. table.concat(parts, " - ") .. "|r")
+    if best then Row(tooltip, "Best: " .. best, Money(bestValue), 0.25, 1, 0.25) end
+    Row(tooltip, "Vendor", vendor and Money(vendor) or (GREY .. "can't sell|r"))
+    Row(tooltip, "AH (after 5% cut)", ah and Money(ah) or (GREY .. ahNote .. "|r"))
+end
+
+local function AddInventory(tooltip, link)
+    local _, key = ns.Prices.LinkKey(link)
+    local total, list = ns.Inventory:Counts(key)
+    if total == 0 then return end
+    Row(tooltip, "Inventory", tostring(total))
+    for _, c in ipairs(list) do
+        local parts = {}
+        for _, p in ipairs({ { "bags", "bags" }, { "bank", "bank" }, { "equipped", "worn" } }) do
+            if c[p[1]] > 0 then parts[#parts + 1] = p[2] .. " " .. c[p[1]] end
+        end
+        Row(tooltip, ("  %s%s|r (%s)"):format(GREY, c.name, table.concat(parts, ", ")), "")
+    end
 end
 
 local function AddSources(tooltip, seen)
@@ -187,12 +197,13 @@ local function AddSources(tooltip, seen)
     if #from > 0 then tooltip:AddLine(GREY .. "AH prices: " .. table.concat(from, ", ") .. "|r") end
 end
 
+---------------------------------------------------------------------------------------
+
 function T:Add(tooltip, link)
     local info = ns.Data.Describe(link)
     if not info then return end
     local showLines = ns.db.showFor == "all" or KnowsDisenchant()
     if not showLines and not ns.db.showAdvice then return end
-    local ahOn = ns.Prices:HasAny()
     local seen = {}
     local needed = ns.db.minSamples
     local base = ns.Logger:Learned(info.key, "base")
@@ -202,29 +213,28 @@ function T:Add(tooltip, link)
     local nBase, nSalv = ns.Logger:Count(info.key, "base"), ns.Logger:Count(info.key, "salv")
 
     tooltip:AddLine(" ")
-    if ns.db.showAdvice then AddAdvice(tooltip, link, base, seen) end
-    if not showLines then -- not an enchanter: only the recommendation
-        AddSources(tooltip, seen)
-        return
+    if ns.db.showAdvice then
+        AddAdvice(tooltip, link, base, seen)
+        AddInventory(tooltip, link)
     end
-    tooltip:AddLine("Disenchant", 1, 0.82, 0)
-    if #base == 0 then
-        tooltip:AddLine(GREY .. "  No data yet for this item level. Disenchant one to learn it.|r")
-    else
-        AddRows(tooltip, base, ahOn, seen)
+    if showLines then
+        if #base == 0 then
+            Row(tooltip, "Disenchant value", "", 1, 0.82, 0)
+            tooltip:AddLine(GREY .. "  No data yet for this item level. Disenchant one to learn it.|r")
+        else
+            AddSection(tooltip, "Disenchant value", base, seen)
+        end
+        if salv then
+            AddSection(tooltip, "Disenchant value (Arcane Salvager)", salv, seen)
+        else
+            Row(tooltip, "Disenchant value (Arcane Salvager)", "", 1, 0.82, 0)
+            tooltip:AddLine(("%s  Not known yet: %d of %d disenchants with the Salvager logged.|r"):format(GREY, nSalv, needed))
+        end
+        tooltip:AddLine(("%s%s - logged %d / %d with Salvager (%d needed)|r"):format(GREY,
+            fromLog and "your log" or "table (unverified)", nBase, nSalv, needed))
     end
-
-    tooltip:AddLine("Disenchant (Arcane Salvager)", 1, 0.82, 0)
-    if salv then
-        AddRows(tooltip, salv, ahOn, seen)
-    else
-        tooltip:AddLine(("%s  Not known yet: %d of %d disenchants with the Salvager logged.|r"):format(GREY, nSalv, needed))
-    end
-
-    tooltip:AddLine(("%s%s - logged %d / %d with Salvager (%d needed)|r"):format(GREY,
-        fromLog and "your log" or "table (unverified)", nBase, nSalv, needed))
     AddSources(tooltip, seen)
-    if ns.db.salvager == "on" then
+    if showLines and ns.db.salvager == "on" then
         tooltip:AddLine("|cff40ff40Arcane Salvager is set ON by hand (/dei salvager)|r")
     end
 end
