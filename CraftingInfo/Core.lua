@@ -176,13 +176,15 @@ ns.defaults = {
     vendorBuy   = {},           -- [itemID] = what a vendor asks for one (learned at merchants)
     panel       = { show = "unlearned", sort = "profit", shown = true }, -- the separate panel (fallback)
     integrated  = { details = true }, -- built into the game's profession window, see Integrated.lua
+    reagents    = { prof = "Alchemy", onAH = false }, -- "Scan AH: crafting reagents" panel, see Reagents.lua
+    reagentScan = {},           -- [itemID] = true: reagents ticked to look up (account wide)
     stats       = {},           -- learned results, see Logger.lua
     log         = {},           -- the last disenchants in full (for working out the Salvager)
     errorLog    = {},
 }
 
 local NO_DEEP = { stats = true, log = true, errorLog = true, ahPrices = true, chars = true,
-                  recipes = true, vendorBuy = true }
+                  recipes = true, vendorBuy = true, reagentScan = true }
 
 local function ApplyDefaults(db, defaults)
     for k, v in pairs(defaults) do
@@ -222,6 +224,7 @@ events:SetScript("OnEvent", ns.Safe("events", function(self, event, arg1)
         ns.Safe("professions", function() ns.Professions:Start() end)()
         ns.Safe("crafting panel", function() ns.Panel:Create() end)()
         ns.Safe("profession window", function() ns.Integrated:Start() end)()
+        ns.Safe("reagent scan panel", function() ns.Reagents:Start() end)()
     end
 end))
 

@@ -127,6 +127,7 @@ local function Stop(reason)
     ns.Print(("AH prices checked: %d of %d found on the AH%s."):format(saved, total, reason or ""))
     if ns.Panel then ns.Panel:Refresh() end
     if ns.Integrated then ns.Integrated:Refresh() end
+    if ns.Reagents then ns.Reagents:Refresh() end
 end
 
 -- One lookup is done: save what was found (price per key; the keys asked for

@@ -6,6 +6,7 @@ local HELP = {
     "/cri : open the settings",
     "/cri salvager : Arcane Salvager auto / on / off (or: /cri salvager auto | on | off)",
     "/cri scan : look up AH prices now: disenchant materials, your items, your recipes' reagents and products (Auction House open)",
+    "/cri reagents : pick crafting reagents per profession and scan the AH for them (any profession)",
     "/cri panel : show / hide the separate crafting panel (only needed if it can't be built into the game's window)",
     "/cri ui : what was found in the game's profession window (for troubleshooting)",
     "/cri stats : what you have logged, without vs with the Salvager",
@@ -27,6 +28,8 @@ SlashCmdList.CRAFTINGINFO = ns.Safe("slash command", function(msg)
         end
     elseif cmd == "scan" then
         ns.Prices:Scan(true)
+    elseif cmd == "reagents" or cmd == "reagent" then
+        ns.Reagents:Toggle()
     elseif cmd == "panel" then
         ns.Panel:Toggle()
     elseif cmd == "ui" then

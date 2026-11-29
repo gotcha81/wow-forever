@@ -8,7 +8,7 @@
 --                                   Profit                 +80s
 --                                   [i] Bolt of Silk Cloth x2    60s
 --   Filter menu (the game's own):   Show (Crafting Info): All / Learned / Not learned
---   Under the recipe list:          [Scan AH: not learned]
+--   Under the recipe list:          [Scan AH: not learned] [Scan AH: reagents]
 --
 -- Profit (AH after the 5% cut minus the crafting cost) only shows once the product
 -- has an AH price (a scan, Auctionator or TSM); nothing otherwise.
@@ -274,6 +274,23 @@ local function CreateScanButton()
     end)
     b:SetScript("OnLeave", GameTooltip_Hide)
     found.scan = true
+
+    -- next to it: the crafting reagents panel (Reagents.lua), opened on this profession
+    local r = CreateFrame("Button", nil, list, "UIPanelButtonTemplate")
+    r:SetSize(130, 22)
+    r:SetPoint("LEFT", b, "RIGHT", 4, 0)
+    r:SetText("Scan AH: reagents")
+    r:SetScript("OnClick", ns.Safe("reagents button", function()
+        ns.Reagents:Toggle(ns.Professions.current)
+    end))
+    r:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText("Scan AH: crafting reagents")
+        GameTooltip:AddLine("Pick which reagents of this (or any) profession to look up on the AH. "
+            .. "Also on the Auction House window and with /cri reagents.", 0.8, 0.8, 0.8, true)
+        GameTooltip:Show()
+    end)
+    r:SetScript("OnLeave", GameTooltip_Hide)
 end
 
 ---------------------------------------------------------------------------------------

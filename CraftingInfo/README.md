@@ -113,6 +113,27 @@ If the game's window can't be built into, the separate **Crafting Info panel** o
 to it instead (Show: All / Learned / Not learned, Sort: profit / name / cost, click a
 recipe for its reagents). `/cri panel` opens or closes it by hand.
 
+## Scan AH: crafting reagents
+
+Look up the AH prices of a profession's reagents, whether or not you have that
+profession. Nothing is scanned until you press the button (the automatic scan when the
+AH opens doesn't include these).
+
+- Open it from the **Crafting reagents** tab on the right edge of the Auction House
+  window, the **Scan AH: reagents** button under the profession window's recipe list,
+  or `/cri reagents` anywhere.
+- Pick a profession on the left, tick the reagents to look up, then press
+  **Scan AH Enchanting**, **Scan AH Tailoring** and so on. With the AH closed, the list
+  runs when you next open it.
+- The list per profession: a built-in list of base reagents (cloth, leather, ore, bars,
+  stones, gems, herbs, elementals, enchanting materials, cooking meat and fish), plus
+  the reagents of every recipe your characters have opened (learned or not), plus
+  [CraftLib](https://www.curseforge.com/wow/addons/craftlib)'s recipes if you have that
+  addon installed (optional).
+- Items a vendor always sells (no limit) are never listed or scanned.
+- Ticks are saved for all your characters, by item: Linen Cloth ticked in Tailoring is
+  ticked in First Aid too.
+
 ## Learning from your disenchants
 
 Every disenchant you do is logged: the item, what came out, and whether the Arcane
@@ -142,6 +163,7 @@ to switch. Every tooltip reminds you while it's On by hand.
 | `/cri` | settings (also: Options > AddOns > Crafting Info, or click it in the addon menu) |
 | `/cri salvager` | Salvager auto > on > off (or `/cri salvager on`) |
 | `/cri scan` | look up AH prices now: materials + your items on all characters (Auction House open) |
+| `/cri reagents` | pick reagents per profession and scan the AH for them |
 | `/cri panel` | show / hide the separate crafting panel |
 | `/cri ui` | what was found in the game's profession window |
 | `/cri stats` | what's logged, without vs with the Salvager |
