@@ -204,7 +204,22 @@ end
 
 ---------------------------------------------------------------------------------------
 
+-- Hovering a disenchant material itself (dust, essence, shard, crystal): what one
+-- costs on the AH (the lowest buyout, no cut: what you'd pay) and what a vendor pays.
+local function AddMaterial(tooltip, id)
+    local seen = {}
+    tooltip:AddLine(" ")
+    local ah, source, seenAt = ns.Prices:Get(id)
+    NoteSource(seen, source, seenAt)
+    Row(tooltip, "AH (each)", ah and Money(ah) or (GREY .. "not checked yet|r"))
+    local vendor = VendorPrice(id)
+    Row(tooltip, "Vendor (each)", vendor and Money(vendor) or (GREY .. "can't sell|r"))
+    AddSources(tooltip, seen)
+end
+
 function T:Add(tooltip, link)
+    local id = ns.Prices.LinkKey(link)
+    if id and ns.Data.kinds[id] then AddMaterial(tooltip, id); return end
     local info = ns.Data.Describe(link)
     if not info then return end
     local showLines = ns.db.showFor == "all" or KnowsDisenchant()

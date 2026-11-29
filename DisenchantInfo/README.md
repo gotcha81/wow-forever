@@ -43,6 +43,9 @@ price is known. The **Arcane Salvager** part shows the same rows with the Salvag
 - The amount per material (x1-2) can be switched on in the settings.
 - Prices are for one of the material.
 
+Hovering a **material itself** (dust, essence, shard, Nexus Crystal) shows what one
+costs on the AH (lowest buyout) and what a vendor pays for one.
+
 ## Disenchant, vendor or AH?
 
 The green **Best:** line compares, for this item:
