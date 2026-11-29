@@ -36,8 +36,14 @@ local function BarY(map)
     end
 end
 
+-- Shown and not see-through. Text has no GetEffectiveAlpha on this client (frames do):
+-- its own alpha times its frame's.
 local function Visible(region)
-    return region:IsVisible() and (region:GetEffectiveAlpha() or 0) > 0.05
+    if not region:IsVisible() then return false end
+    local alpha = region.GetAlpha and region:GetAlpha() or 1
+    local parent = region:GetParent()
+    if parent and parent.GetEffectiveAlpha then alpha = alpha * (parent:GetEffectiveAlpha() or 1) end
+    return alpha > 0.05
 end
 
 -- Where the bar's text ends (screen x) and its row (screen y): the right end of the last
@@ -114,7 +120,9 @@ function S:Place()
     local barY = BarY(map)
     if not (mapLeft and mapTop and barY) then return end
     local limit = self:RightLimit(mapLeft, barY)
-    local endX, textY = self:TextEnd(map, barY, limit)
+    -- finding the text must never stop the bar from showing: on an error, the fallback spot
+    local ok, endX, textY = pcall(self.TextEnd, self, map, barY, limit)
+    if not ok then self.found = "error: " .. tostring(endX); endX, textY = nil, nil end
     endX = endX or (mapLeft + 260)
     local cy = textY or barY
     local sep = self.sep
