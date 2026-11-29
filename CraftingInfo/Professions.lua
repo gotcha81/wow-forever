@@ -86,7 +86,7 @@ local function ReadModern()
                     end
                 end
                 local out = s.outputItemID
-                list[#list + 1] = { name = info.name or s.name, out = out, learned = info.learned and true or false,
+                list[#list + 1] = { id = recipeID, name = info.name or s.name, out = out, learned = info.learned and true or false,
                                     yield = Yield(s.quantityMin, s.quantityMax), reagents = reagents }
             end
         end
@@ -139,6 +139,7 @@ local function Save(profName, list)
     R.index, R.reagents = nil, nil -- rebuilt on the next lookup
     R.current = profName
     if ns.Panel then ns.Panel:Refresh() end
+    if ns.Integrated then ns.Integrated:Refresh() end
 end
 
 local function ReadOpenWindow(kind)

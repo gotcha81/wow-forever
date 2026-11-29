@@ -120,8 +120,7 @@ function O:Create()
         .. Found(P:HasTSM(), "TSM") .. ".", 24, y - 4, "GameFontHighlightSmall")
 
     y = y - 30
-    Label(panel, "Crafting: open each profession window once per character (again after learning recipes).
-"
+    Label(panel, "Crafting: open each profession window once per character (again after learning recipes). "
         .. "Reagents that vendors sell aren't looked up on the AH; visit a vendor to learn their prices.",
         24, y - 4, "GameFontHighlightSmall")
 

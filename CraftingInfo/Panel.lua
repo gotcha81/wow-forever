@@ -13,7 +13,8 @@
 -- its reagents. AH = what the product sells for after the 5% cut ("BoP" = binds on
 -- pickup, never looked up). The Scan button looks up the reagents and products of
 -- this profession's not-learned recipes (now if the AH is open, else when you next
--- open it). Its own frame: the game's profession window is not changed.
+-- open it). Only used when Integrated.lua can't build into the game's window
+-- (or opened by hand with /cri panel).
 
 local _, ns = ...
 local P = {}
@@ -303,6 +304,8 @@ end
 
 function P:Show()
     if not self.frame or not ns.db.panel.shown then return end
+    -- built into the game's window instead (Integrated.lua); /cri panel still opens this one
+    if ns.Integrated and ns.Integrated:Active() then return end
     self.frame:Show()
     self:Refresh()
 end

@@ -90,22 +90,25 @@ Like the item list, this is shared by all characters on this WoW account.
   reagents are scanned and priced.
 - What a recipe makes that **binds on pickup** is never looked up on the AH.
 
-### The crafting panel
+### In the profession window
 
-A **Crafting Info** panel opens next to the profession window (its own window; the
-game's profession window isn't changed). Close it with its X; `/cri panel` brings it back.
+Crafting Info builds into the game's own profession window:
 
-- **Show**: All / Learned / **Not learned** (default). Not-learned recipes are only
-  listed if the game lists them in its profession window (the current profession
-  window does; the old one only shows learned recipes). The panel says so if none were listed.
-- **Sort**: by profit, name or cost.
-- Each recipe: crafting **cost**, what the product sells for on the **AH after the 5%
-  cut** ("BoP" when it binds on pickup), and the **profit**. Click a recipe to see its
-  reagents with their prices; hover a row for the item's tooltip.
-- **Scan AH: not learned** looks up the reagents and products of this profession's
-  not-learned recipes (not vendor items, not BoP products). The normal AH scan stays
-  short (learned recipes only). With the AH closed, the list is kept and looked up when
-  you next open the AH.
+- **Recipe list**: each recipe shows its **profit** on the right: what the product sells
+  for on the AH **after the 5% cut**, minus the crafting cost (green or red). Nothing shows
+  until the product has an AH price (an AH scan, Auctionator or TSM).
+- **Selected recipe**: a Crafting Info block in the details with the crafting **cost**,
+  **AH (after 5% cut)**, **profit** and each reagent with its price ("(v)" = vendor price).
+- **Filter** (the game's Filter menu): **Show (Crafting Info)**: All / Learned / **Not learned**.
+- **Scan AH: not learned** (under the recipe list) looks up the reagents and products of
+  this profession's not-learned recipes (not vendor items, not BoP products), so their
+  profit can show. The normal AH scan stays short (learned recipes only). With the AH
+  closed, the list is kept and looked up when you next open the AH.
+- `/cri ui` shows which parts of the game's window were found (for troubleshooting).
+
+If the game's window can't be built into, the separate **Crafting Info panel** opens next
+to it instead (Show: All / Learned / Not learned, Sort: profit / name / cost, click a
+recipe for its reagents). `/cri panel` opens or closes it by hand.
 
 ## Learning from your disenchants
 
@@ -136,7 +139,8 @@ to switch. Every tooltip reminds you while it's On by hand.
 | `/cri` | settings (also: Options > AddOns > Crafting Info, or click it in the addon menu) |
 | `/cri salvager` | Salvager auto > on > off (or `/cri salvager on`) |
 | `/cri scan` | look up AH prices now: materials + your items on all characters (Auction House open) |
-| `/cri panel` | show / hide the crafting panel |
+| `/cri panel` | show / hide the separate crafting panel |
+| `/cri ui` | what was found in the game's profession window |
 | `/cri stats` | what's logged, without vs with the Salvager |
 | `/cri buffs` | your buffs right now (to find the Salvager's buff) |
 | `/cri errors` | caught errors |

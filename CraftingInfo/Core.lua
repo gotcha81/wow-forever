@@ -174,7 +174,8 @@ ns.defaults = {
     chars       = {},           -- every character's disenchantable items, see Inventory.lua
     recipes     = {},           -- every character's known recipes, see Professions.lua
     vendorBuy   = {},           -- [itemID] = what a vendor asks for one (learned at merchants)
-    panel       = { show = "unlearned", sort = "profit", shown = true }, -- the crafting panel
+    panel       = { show = "unlearned", sort = "profit", shown = true }, -- the separate panel (fallback)
+    integrated  = { details = true }, -- built into the game's profession window, see Integrated.lua
     stats       = {},           -- learned results, see Logger.lua
     log         = {},           -- the last disenchants in full (for working out the Salvager)
     errorLog    = {},
@@ -220,6 +221,7 @@ events:SetScript("OnEvent", ns.Safe("events", function(self, event, arg1)
         ns.Safe("inventory", function() ns.Inventory:Start() end)()
         ns.Safe("professions", function() ns.Professions:Start() end)()
         ns.Safe("crafting panel", function() ns.Panel:Create() end)()
+        ns.Safe("profession window", function() ns.Integrated:Start() end)()
     end
 end))
 
