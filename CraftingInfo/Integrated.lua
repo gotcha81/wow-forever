@@ -116,8 +116,8 @@ local selected
 
 local function CreateDetails(form)
     local d = CreateFrame("Frame", nil, form)
-    d:SetSize(230, 60)
-    d:SetPoint("TOPRIGHT", form, "TOPRIGHT", -12, -40)
+    d:SetSize(260, 60)
+    d:SetPoint("TOPRIGHT", form, "TOPRIGHT", -12, -40) -- until the reagents are found (Place)
     d:SetFrameLevel(form:GetFrameLevel() + 20)
     d.lines = {}
     local function Line(i)
@@ -137,6 +137,29 @@ local function CreateDetails(form)
     end
     d.Line = Line
     return d
+end
+
+-- Under the reagents: below the lowest shown reagent section of the game's details
+-- (basic reagents, optional / finishing reagents), left-aligned with them.
+local REAGENT_PARTS = { "Reagents", "OptionalReagents", "FinishingReagents" }
+
+local function Place(d, form)
+    local lowest, bottom
+    for _, key in ipairs(REAGENT_PARTS) do
+        local part = form[key]
+        if part and part.IsShown and part:IsShown() then
+            local b = part:GetBottom()
+            if b and (not bottom or b < bottom) then lowest, bottom = part, b end
+        end
+    end
+    d:ClearAllPoints()
+    if lowest then
+        d:SetPoint("TOPLEFT", lowest, "BOTTOMLEFT", 0, -12)
+        found.reagentsAnchor = lowest == form.Reagents and "Reagents" or "below optional reagents"
+    else
+        d:SetPoint("TOPRIGHT", form, "TOPRIGHT", -12, -40)
+        found.reagentsAnchor = false
+    end
 end
 
 local function Icon(id)
@@ -175,6 +198,9 @@ local function ShowDetails(recipeInfo)
     end
     for i = n + 1, #d.lines do d.lines[i].left:Hide(); d.lines[i].right:Hide() end
     d:SetHeight(n * 14 + 6)
+    Place(d, form)
+    -- the game lays the reagents out after Init: place again once it has
+    C_Timer.After(0, ns.Safe("place details", function() Place(d, form) end))
     d:Show()
 end
 
@@ -559,6 +585,7 @@ function I:Report()
             .. ", game's list now shows " .. tostring((NativeCounts())) .. " recipes",
         "Details box shown this session: " .. tostring(found.details == true),
         "Scan button: " .. yn(found.scan),
+        "Details block placed under: " .. tostring(found.reagentsAnchor or "the top right (reagents not found)"),
         "Last 'Not learned' check: " .. (I.lastCheck and ("mode " .. tostring(I.lastCheck.mode)
             .. ", game's list shows " .. tostring(I.lastCheck.all) .. " recipes, "
             .. tostring(I.lastCheck.unlearned) .. " of them not learned") or "none yet"),
