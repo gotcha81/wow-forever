@@ -6,11 +6,13 @@
 --   Cooking          [ ] [i] Wool Cloth                     not checked
 --   ...              [x] [i] Silk Cloth                     none listed
 --   Tailoring (3)
---                    [        Scan AH Tailoring (3)        ]
+--                    [Scan AH Tailoring (3)] [Scan AH: all professions (469)]
 --
 -- Pick a profession on the left (you don't need to have it), tick the reagents to look
 -- up and press "Scan AH <profession>". Nothing is scanned until you press it (the
--- automatic scan when the AH opens doesn't include these). With the AH closed, the
+-- automatic scan when the AH opens doesn't include these). "Scan AH: all professions"
+-- looks up every listed reagent of every profession, ticked or not (the user's
+-- choice), each item once. With the AH closed, the
 -- list is kept and runs when you next open it.
 --
 -- Reagents of a profession: the built-in list (ReagentData.lua), plus the reagents of
@@ -31,7 +33,7 @@ ns.Reagents = G
 
 local ORDER = { "Alchemy", "Blacksmithing", "Cooking", "Enchanting", "Engineering", "First Aid",
                 "Leatherworking", "Mining", "Tailoring" }
-local WIDTH, HEIGHT = 470, 480
+local WIDTH, HEIGHT = 520, 480
 local LEFT_W = 130
 local ROW_H = 20
 local GREY = "|cff999999"
@@ -150,6 +152,21 @@ function G:Scan(prof)
         return
     end
     ns.Prices:ScanList(ids, prof .. " reagents")
+end
+
+-- Every listed reagent of every profession, ticks ignored, each item once.
+function G:AllItems()
+    local seen, out = {}, {}
+    for _, prof in ipairs(self:Professions()) do
+        for _, id in ipairs(self:Items(prof)) do
+            if not seen[id] then seen[id] = true; out[#out + 1] = id end
+        end
+    end
+    return out
+end
+
+function G:ScanAll()
+    ns.Prices:ScanList(self:AllItems(), "all professions' reagents")
 end
 
 ---------------------------------------------------------------------------------------
@@ -292,7 +309,7 @@ function G:Create()
     local scan = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
     scan:SetHeight(24)
     scan:SetPoint("BOTTOMLEFT", right, 36)
-    scan:SetPoint("BOTTOMRIGHT", -14, 36)
+    scan:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -184, 36)
     scan:SetScript("OnClick", ns.Safe("scan reagents", function() G:Scan(ns.db.reagents.prof) end))
     scan:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
@@ -303,6 +320,22 @@ function G:Create()
     end)
     scan:SetScript("OnLeave", GameTooltip_Hide)
     f.scan = scan
+
+    local scanAll = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+    scanAll:SetHeight(24)
+    scanAll:SetPoint("LEFT", scan, "RIGHT", 4, 0)
+    scanAll:SetPoint("RIGHT", f, "RIGHT", -14, 0)
+    scanAll:SetScript("OnClick", ns.Safe("scan all reagents", function() G:ScanAll() end))
+    scanAll:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText("Scan AH: all professions")
+        GameTooltip:AddLine(("Looks up every listed reagent of every profession, ticked or not: %d items, "
+            .. "each once. That takes several minutes. With the Auction House closed, it runs when you "
+            .. "next open it."):format(self.count or 0), 0.8, 0.8, 0.8, true)
+        GameTooltip:Show()
+    end)
+    scanAll:SetScript("OnLeave", GameTooltip_Hide)
+    f.scanAll = scanAll
 
     f.footer = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     f.footer:SetPoint("BOTTOMLEFT", 14, 14)
@@ -363,6 +396,9 @@ function G:Refresh()
     f.header:SetText(("%s: %d reagents, %d ticked"):format(prof, #items, ticked))
     f.scan:SetText(("Scan AH %s (%d)"):format(prof, ticked))
     f.scan:SetEnabled(ticked > 0)
+    local n = #self:AllItems()
+    f.scanAll.count = n
+    f.scanAll:SetText(("Scan AH: all professions (%d)"):format(n))
 end
 
 -- Open on a profession; onAH = docked to the Auction House window.

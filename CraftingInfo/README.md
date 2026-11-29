@@ -125,6 +125,8 @@ AH opens doesn't include these).
 - Pick a profession on the left, tick the reagents to look up, then press
   **Scan AH Enchanting**, **Scan AH Tailoring** and so on. With the AH closed, the list
   runs when you next open it.
+- **Scan AH: all professions** looks up every listed reagent of every profession,
+  ticked or not, each item once (several hundred lookups, several minutes).
 - The list per profession: a built-in list of base reagents (cloth, leather, ore, bars,
   stones, gems, herbs, elementals, enchanting materials, cooking meat and fish), plus
   the reagents of every recipe your characters have opened (learned or not), plus
