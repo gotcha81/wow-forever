@@ -305,7 +305,12 @@ function S:Create()
 end
 
 function S:Start()
-    if not (WorldMapFrame and WorldMapFrame.BorderFrame) then return end
+    if self.started then return end
+    if not (WorldMapFrame and WorldMapFrame.BorderFrame) then
+        ns.Print("|cffff8040couldn't find the world map's top bar, so there's no search bar. /nmf errors may say more.|r")
+        return
+    end
+    self.started = true
     if InCombatLockdown() then -- the map is a protected window in combat
         local f = CreateFrame("Frame")
         f:RegisterEvent("PLAYER_REGEN_ENABLED")

@@ -173,7 +173,22 @@ events:SetScript("OnEvent", ns.Safe("events", function(self, event, arg1)
         wipe(pendingErrors)
         self:UnregisterEvent("ADDON_LOADED")
     elseif event == "PLAYER_LOGIN" then
-        ns.Safe("map drawing", function() ns.Map:Start() end)()
-        ns.Safe("search bar", function() ns.Search:Start() end)()
+        -- The world map (Blizzard_WorldMap) loads on demand: the first time you open
+        -- it. Set up once it's there (at once if it already is).
+        local function Setup()
+            ns.Safe("map drawing", function() ns.Map:Start() end)()
+            ns.Safe("search bar", function() ns.Search:Start() end)()
+        end
+        if EventUtil and EventUtil.ContinueOnAddOnLoaded then
+            EventUtil.ContinueOnAddOnLoaded("Blizzard_WorldMap", Setup)
+        elseif WorldMapFrame then
+            Setup()
+        else
+            local waiter = CreateFrame("Frame")
+            waiter:RegisterEvent("ADDON_LOADED")
+            waiter:SetScript("OnEvent", function(w, _, name)
+                if name == "Blizzard_WorldMap" then w:UnregisterAllEvents(); Setup() end
+            end)
+        end
     end
 end))

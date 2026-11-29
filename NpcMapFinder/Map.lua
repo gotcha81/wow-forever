@@ -214,7 +214,11 @@ function M:Draw()
 end
 
 function M:Start()
-    if not (WorldMapFrame and WorldMapFrame.GetCanvas) then return end
+    if self.frame then return end
+    if not (WorldMapFrame and WorldMapFrame.GetCanvas) then
+        ns.Print("|cffff8040couldn't find the world map, so pins can't be drawn.|r")
+        return
+    end
     local canvas = WorldMapFrame:GetCanvas()
     local f = CreateFrame("Frame", nil, canvas)
     f:SetAllPoints(canvas)
