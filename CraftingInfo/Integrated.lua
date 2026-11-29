@@ -306,11 +306,38 @@ local function NativeCounts()
 end
 I.NativeCounts = NativeCounts
 
+-- The game's search box (above the recipe list): its text, lower case, or nil.
+local function SearchBox()
+    local list = List()
+    return list and (list.SearchBox or list.searchBox)
+end
+
+local function SearchText()
+    local box = SearchBox()
+    local text = box and box.GetText and box:GetText()
+    if type(text) ~= "string" or (issecretvalue and issecretvalue(text)) then return nil end
+    text = text:match("^%s*(.-)%s*$"):lower()
+    return text ~= "" and text or nil
+end
+
+-- A recipe matches the search when its name, its product or one of its reagents
+-- contains the text (like the game's own search).
+local function Matches(rec, text)
+    if not text then return true end
+    local function has(name) return type(name) == "string" and name:lower():find(text, 1, true) ~= nil end
+    if has(rec.name) or (rec.out and has(ns.Data.Name(rec.out))) then return true end
+    for _, r in ipairs(rec.reagents or {}) do
+        if has(ns.Data.Name(r.id)) then return true end
+    end
+    return false
+end
+
 local function OwnEntries()
     local R = ns.Professions
     local out = {}
+    local text = SearchText()
     for _, rec in ipairs((R.current and R:List(R.current)) or {}) do
-        if rec.learned == false then
+        if rec.learned == false and Matches(rec, text) then
             local cost, missing, rows, net, profit = Numbers(rec)
             out[#out + 1] = { rec = rec, cost = cost, missing = missing, rows = rows, net = net, profit = profit }
         end
@@ -345,6 +372,13 @@ function Own:Create()
     f.note:SetPoint("BOTTOMRIGHT", -6, 2)
     f.note:SetJustifyH("LEFT")
     f.note:SetWordWrap(false)
+    local search = SearchBox()
+    if search and search.HookScript then
+        search:HookScript("OnTextChanged", ns.Safe("search box", function()
+            if Own.frame and Own.frame:IsShown() then Own:Fill() end
+        end))
+        found.search = true
+    end
 end
 
 local function Atlas(tex, name, r, g, b, a)
@@ -430,7 +464,9 @@ function Own:Fill()
     self.content:SetHeight(math.max(10, n * OWN_ROW))
     local priced = 0
     for _, e in ipairs(list) do if e.profit then priced = priced + 1 end end
-    self.frame.note:SetText(("%d not learned (%d with profit) - Crafting Info list"):format(#list, priced))
+    local text = SearchText()
+    self.frame.note:SetText(("%d not learned (%d with profit)%s - Crafting Info list"):format(#list, priced,
+        text and (' matching "' .. text .. '"') or ""))
 end
 
 -- Show the own list when "Not learned" is picked and the game's list has none of them.
@@ -590,6 +626,7 @@ function I:Report()
             .. ", game's list shows " .. tostring(I.lastCheck.all) .. " recipes, "
             .. tostring(I.lastCheck.unlearned) .. " of them not learned") or "none yet"),
         "Own not-learned list used this session: " .. tostring(found.ownList == true),
+        "Search box (filters our list too): " .. yn(found.search),
         "Game's \"no results\" text found (hidden under our list): " .. tostring(found.noResults == true),
         "Separate panel in use instead: " .. tostring(not I:Active()),
     }, "\n")
