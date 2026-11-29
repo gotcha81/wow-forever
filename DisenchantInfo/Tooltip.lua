@@ -19,7 +19,7 @@
 -- The disenchant rows follow the "Show the disenchant lines to" setting.
 -- A material's price is its AH price (Prices.lua: Auctionator, own scan, TSM), or
 -- its vendor price marked (v) when no AH price is known. The AH is compared after
--- its 5% cut; soulbound items can't go there.
+-- its 5% cut. Items that can't go on the AH (soulbound etc.) get no AH row.
 
 local _, ns = ...
 local T = {}
@@ -132,7 +132,11 @@ end
 ---------------------------------------------------------------------------------------
 
 local BOUND = {}
-for _, s in ipairs({ ITEM_SOULBOUND, ITEM_BIND_ON_PICKUP, ITEM_ACCOUNTBOUND, ITEM_BNETACCOUNTBOUND }) do
+-- Lines that mean the item can't go on the AH: soulbound, bind on pickup, quest
+-- item, account / warband bound.
+for _, s in ipairs({ ITEM_SOULBOUND, ITEM_BIND_ON_PICKUP, ITEM_BIND_QUEST, ITEM_ACCOUNTBOUND,
+                     ITEM_BNETACCOUNTBOUND, ITEM_BIND_TO_ACCOUNT, ITEM_BIND_TO_BNETACCOUNT,
+                     ITEM_ACCOUNTBOUND_UNTIL_EQUIP, ITEM_BIND_TO_ACCOUNT_UNTIL_EQUIP }) do
     if type(s) == "string" then BOUND[s] = true end
 end
 
@@ -152,9 +156,8 @@ local function AddAdvice(tooltip, link, rows, seen)
     local de = Worth(rows, seen)
     local vendor = VendorPrice(link)
     local ah, ahNote
-    if IsBound(tooltip) then
-        ahNote = "soulbound"
-    else
+    local tradeable = not IsBound(tooltip)
+    if tradeable then
         local price, source, seenAt, none = ns.Prices:GetItem(link)
         if price then
             ah = price * (1 - ns.Prices.AH_CUT)
@@ -172,7 +175,9 @@ local function AddAdvice(tooltip, link, rows, seen)
     end
     if best then Row(tooltip, "Best: " .. best, Money(bestValue), 0.25, 1, 0.25) end
     Row(tooltip, "Vendor", vendor and Money(vendor) or (GREY .. "can't sell|r"))
-    Row(tooltip, "AH (after 5% cut)", ah and Money(ah) or (GREY .. ahNote .. "|r"))
+    if tradeable then -- can't go on the AH: no AH row at all
+        Row(tooltip, "AH (after 5% cut)", ah and Money(ah) or (GREY .. ahNote .. "|r"))
+    end
 end
 
 local function AddInventory(tooltip, link)

@@ -50,8 +50,9 @@ The green **Best:** line compares, for this item:
 - **disenchant**: the average worth of one disenchant (each material at its AH price,
   or its vendor price when there is no AH price for it),
 - **vendor**: what a merchant pays,
-- **AH**: the lowest buyout on the AH minus the AH's 5% cut. Soulbound items can't go
-  on the AH; "not checked yet" means no AH price is known for it yet.
+- **AH**: the lowest buyout on the AH minus the AH's 5% cut. Items that can't go on
+  the AH (soulbound, bind on pickup, quest or account bound) get no AH row at all;
+  "not checked yet" means no AH price is known for it yet.
 
 It shows on **every character**, also ones that can't disenchant (then "disenchant"
 means: send it to your enchanter). Switch it off in the settings.
