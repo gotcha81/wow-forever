@@ -1,4 +1,4 @@
--- DisenchantInfo: the settings panel (game menu > Options > AddOns > DisenchantInfo).
+-- Crafting Info: the settings panel (game menu > Options > AddOns > Crafting Info).
 -- Built from plain widgets (no drop-down menus), so it works whatever templates
 -- the client has.
 
@@ -81,13 +81,13 @@ end
 
 function O:Create()
     local panel = CreateFrame("Frame")
-    panel.name = "DisenchantInfo"
+    panel.name = "Crafting Info"
     self.panel = panel
     local db = ns.db
 
-    Label(panel, "DisenchantInfo", 16, -16, "GameFontNormalLarge")
+    Label(panel, "Crafting Info", 16, -16, "GameFontNormalLarge")
     Label(panel, "v" .. ns.Version(), 190, -20, "GameFontDisableSmall")
-    Label(panel, "What items disenchant into, the chance (with the Arcane Salvager), vendor and AH price.",
+    Label(panel, "Disenchant results, vendor and AH prices, and crafting cost + profit for your recipes.",
         16, -42, "GameFontHighlightSmall")
 
     local y = -72
@@ -110,16 +110,22 @@ function O:Create()
     y = y - 10
     Label(panel, "AH prices", 16, y, "GameFontNormal")
     y = y - 24
-    Check(panel, "Look up AH prices when the Auction House opens: materials + your items (at most every 15 min)", 20, y,
+    Check(panel, "Look up AH prices when the AH opens: materials, your items, your recipes (max every 15 min)", 20, y,
         function() return db.autoScan end, function(v) db.autoScan = v end)
     y = y - 22
     local P = ns.Prices
     local function Found(yes, name) return (yes and "|cff40ff40" or "|cff999999") .. name .. (yes and " found|r" or " not found|r") end
     Label(panel, "Used in this order: " .. Found(P:HasAuctionator(), "Auctionator") .. ", own scan ("
-        .. (P:CanScan() and "/dei scan at the AH" or "|cffff8040not possible on this client|r") .. "), "
+        .. (P:CanScan() and "/cri scan at the AH" or "|cffff8040not possible on this client|r") .. "), "
         .. Found(P:HasTSM(), "TSM") .. ".", 24, y - 4, "GameFontHighlightSmall")
 
-    y = y - 36
+    y = y - 30
+    Label(panel, "Crafting: open each profession window once per character (again after learning recipes).
+"
+        .. "Reagents that vendors sell aren't looked up on the AH; visit a vendor to learn their prices.",
+        24, y - 4, "GameFontHighlightSmall")
+
+    y = y - 42
     Label(panel, "Learning", 16, y, "GameFontNormal")
     y = y - 24
     Check(panel, "Chat line after each logged disenchant", 20, y,
@@ -139,15 +145,15 @@ function O:Create()
         function() return db.salvager end, function(v) db.salvager = v end)
     y = y - 22
     Label(panel, "Auto looks for a Salvager buff. If none is found, set it On by hand while you use one\n"
-        .. "(/dei salvager or right-click DisenchantInfo in the addon menu), and Off again after.",
+        .. "(/cri salvager or right-click Crafting Info in the addon menu), and Off again after.",
         24, y - 4, "GameFontHighlightSmall")
 
     y = y - 48
-    Button(panel, "Show what's logged", 20, y, 170, function() ns.ShowCopy("DisenchantInfo stats", ns.Logger:StatsReport()) end)
-    Button(panel, "Forget all logged disenchants", 200, y, 220, function() StaticPopup_Show("DISENCHANTINFO_RESET") end)
+    Button(panel, "Show what's logged", 20, y, 170, function() ns.ShowCopy("Crafting Info stats", ns.Logger:StatsReport()) end)
+    Button(panel, "Forget all logged disenchants", 200, y, 220, function() StaticPopup_Show("CRAFTINGINFO_RESET") end)
 
-    StaticPopupDialogs["DISENCHANTINFO_RESET"] = {
-        text = "DisenchantInfo: forget every logged disenchant? This can't be undone.",
+    StaticPopupDialogs["CRAFTINGINFO_RESET"] = {
+        text = "Crafting Info: forget every logged disenchant? This can't be undone.",
         button1 = YES or "Yes", button2 = NO or "No",
         OnAccept = ns.Safe("reset", function()
             ns.Logger:Reset()
@@ -159,7 +165,7 @@ function O:Create()
     panel:SetScript("OnShow", ns.Safe("options", function() O:Refresh() end))
 
     if Settings and Settings.RegisterCanvasLayoutCategory then
-        local category = Settings.RegisterCanvasLayoutCategory(panel, "DisenchantInfo")
+        local category = Settings.RegisterCanvasLayoutCategory(panel, "Crafting Info")
         Settings.RegisterAddOnCategory(category)
         self.category = category
     elseif InterfaceOptions_AddCategory then
@@ -179,7 +185,7 @@ function O:Open()
         return
     end
     if not self.panel then
-        ns.Print("the settings panel could not be created. Type /dei errors to see why.")
+        ns.Print("the settings panel could not be created. Type /cri errors to see why.")
     elseif self.category and Settings and Settings.OpenToCategory then
         local id = self.category.GetID and self.category:GetID() or self.category.ID
         Settings.OpenToCategory(id)

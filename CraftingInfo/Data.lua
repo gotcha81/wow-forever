@@ -1,4 +1,4 @@
--- DisenchantInfo: the starting disenchant tables.
+-- Crafting Info: the starting disenchant tables.
 --
 -- These are the standard Classic (1.12) disenchant results: item class (armor or
 -- weapon), quality and item level decide the materials. The game client doesn't
@@ -46,7 +46,7 @@ D.MATERIALS = {}
 for id in pairs(D.names) do D.MATERIALS[#D.MATERIALS + 1] = id end
 table.sort(D.MATERIALS)
 
--- Material kind, for the Salvager comparison in /dei stats.
+-- Material kind, for the Salvager comparison in /cri stats.
 D.kinds = {}
 for _, id in ipairs({ STRANGE, SOUL, VISION, DREAM, ILLUSION }) do D.kinds[id] = "dust" end
 for _, id in ipairs({ L_MAGIC, G_MAGIC, L_ASTRAL, G_ASTRAL, L_MYSTIC, G_MYSTIC,

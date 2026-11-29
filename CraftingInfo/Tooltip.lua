@@ -1,4 +1,4 @@
--- DisenchantInfo: the lines added to an item's tooltip, TSM style: a label on the
+-- Crafting Info: the lines added to an item's tooltip, TSM style: a label on the
 -- left, the price (or number) on the right.
 --
 --   Best: Put on the AH                      1s 90c   (green)
@@ -178,6 +178,7 @@ local function AddAdvice(tooltip, link, rows, seen)
     if tradeable then -- can't go on the AH: no AH row at all
         Row(tooltip, "AH (after 5% cut)", ah and Money(ah) or (GREY .. ahNote .. "|r"))
     end
+    return ah
 end
 
 local function AddInventory(tooltip, link)
@@ -204,26 +205,81 @@ end
 
 ---------------------------------------------------------------------------------------
 
--- Hovering a disenchant material itself (dust, essence, shard, crystal): what one
--- costs on the AH (the lowest buyout, no cut: what you'd pay) and what a vendor pays.
-local function AddMaterial(tooltip, id)
+---------------------------------------------------------------------------------------
+-- Crafting: what a reagent costs, and what crafting an item costs vs. its AH price.
+---------------------------------------------------------------------------------------
+
+-- What one reagent costs you: the vendor price for vendor items, else the AH price
+-- (the cheaper of the two when both are known). Returns cost, tag ("vendor"/"AH").
+local function ReagentCost(id, seen)
+    local vendor = ns.Professions:VendorBuy(id)
+    local ah, source, seenAt = ns.Prices:Get(id)
+    if ah and (not vendor or ah < vendor) then
+        NoteSource(seen, source, seenAt)
+        return ah, "AH"
+    end
+    if vendor then return vendor, "vendor" end
+end
+
+-- The crafting rows for a recipe; productNet = what one sells for on the AH after the cut.
+local function AddCrafting(tooltip, rec, productNet, seen)
+    local total, missing, rows = 0, false, {}
+    for _, r in ipairs(rec.reagents or {}) do
+        local cost, tag = ReagentCost(r.id, seen)
+        local right
+        if cost then
+            total = total + cost * r.n
+            right = Money(cost * r.n) .. (tag == "vendor" and (GREY .. " (vendor)|r") or "")
+        else
+            missing = true
+            right = GREY .. (ns.Professions:IsVendorItem(r.id) and "vendor, price not seen" or "not checked yet") .. "|r"
+        end
+        rows[#rows + 1] = { ("  %s%s x%s"):format(Icon(r.id), ns.Data.Name(r.id), r.n), right }
+    end
+    local yield = rec.yield or 1
+    local each = total / yield
+    Row(tooltip, yield > 1 and ("Crafting cost (each, makes %s)"):format(yield) or "Crafting cost",
+        Money(each) .. (missing and (GREY .. " + ?|r") or ""), 1, 0.82, 0)
+    for _, row in ipairs(rows) do Row(tooltip, row[1], row[2]) end
+    if productNet and not missing then
+        local profit = productNet - each
+        local text = (profit >= 0 and "|cff40ff40+" or "|cffff4040-") .. Money(math.abs(profit)) .. "|r"
+        Row(tooltip, "Profit (AH after cut - cost)", text)
+    end
+end
+
+-- Hovering a reagent or something you can craft that isn't disenchantable gear:
+-- what one costs on the AH (lowest buyout, no cut: what you'd pay), what a vendor
+-- sells / pays, and the crafting rows when one of your characters can make it.
+local function AddMaterial(tooltip, id, rec)
     local seen = {}
     tooltip:AddLine(" ")
-    local ah, source, seenAt = ns.Prices:Get(id)
+    local ah, source, seenAt, none = ns.Prices:Get(id)
     NoteSource(seen, source, seenAt)
-    Row(tooltip, "AH (each)", ah and Money(ah) or (GREY .. "not checked yet|r"))
+    local ahText = ah and Money(ah)
+        or (GREY .. (none and ("none listed (" .. ns.Prices:Age(seenAt) .. " ago)") or "not checked yet") .. "|r")
+    if ns.Professions:IsVendorItem(id) and not ah then ahText = GREY .. "vendor item, not checked|r" end
+    Row(tooltip, "AH (each)", ahText)
+    local buy = ns.Professions:VendorBuy(id)
+    if buy then Row(tooltip, "Vendor buy (each)", Money(buy)) end
     local vendor = VendorPrice(id)
-    Row(tooltip, "Vendor (each)", vendor and Money(vendor) or (GREY .. "can't sell|r"))
+    Row(tooltip, "Vendor sell (each)", vendor and Money(vendor) or (GREY .. "can't sell|r"))
+    if rec then AddCrafting(tooltip, rec, ah and ah * (1 - ns.Prices.AH_CUT), seen) end
     AddSources(tooltip, seen)
 end
 
 function T:Add(tooltip, link)
     local id = ns.Prices.LinkKey(link)
-    if id and ns.Data.kinds[id] then AddMaterial(tooltip, id); return end
+    if not id then return end
+    local rec = ns.Professions:RecipeFor(id)
     local info = ns.Data.Describe(link)
-    if not info then return end
+    if not info then
+        -- not disenchantable gear: a disenchant material, a reagent, or something you craft
+        if ns.Data.kinds[id] or rec or ns.Professions:IsReagent(id) then AddMaterial(tooltip, id, rec) end
+        return
+    end
     local showLines = ns.db.showFor == "all" or KnowsDisenchant()
-    if not showLines and not ns.db.showAdvice then return end
+    if not showLines and not ns.db.showAdvice and not rec then return end
     local seen = {}
     local needed = ns.db.minSamples
     local base = ns.Logger:Learned(info.key, "base")
@@ -233,10 +289,12 @@ function T:Add(tooltip, link)
     local nBase, nSalv = ns.Logger:Count(info.key, "base"), ns.Logger:Count(info.key, "salv")
 
     tooltip:AddLine(" ")
+    local ahNet
     if ns.db.showAdvice then
-        AddAdvice(tooltip, link, base, seen)
+        ahNet = AddAdvice(tooltip, link, base, seen)
         AddInventory(tooltip, link)
     end
+    if rec then AddCrafting(tooltip, rec, ahNet, seen) end -- gear you can craft
     if showLines then
         if #base == 0 then
             Row(tooltip, "Disenchant value", "", 1, 0.82, 0)
@@ -255,7 +313,7 @@ function T:Add(tooltip, link)
     end
     AddSources(tooltip, seen)
     if showLines and ns.db.salvager == "on" then
-        tooltip:AddLine("|cff40ff40Arcane Salvager is set ON by hand (/dei salvager)|r")
+        tooltip:AddLine("|cff40ff40Arcane Salvager is set ON by hand (/cri salvager)|r")
     end
 end
 

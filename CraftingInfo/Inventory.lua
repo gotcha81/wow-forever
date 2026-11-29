@@ -1,8 +1,8 @@
--- DisenchantInfo: which disenchantable items your characters have.
+-- Crafting Info: which disenchantable items your characters have.
 --
 -- Every character writes down its green / blue / purple armor and weapons: in the
 -- bags, worn, and in the bank (the bank only while it is open; the game shows it to
--- addons only then). Saved account wide in DisenchantInfoDB.chars, so every character
+-- addons only then). Saved account wide in CraftingInfoDB.chars, so every character
 -- on this WoW account shares one list. The own AH scan (Prices.lua) looks up the
 -- prices of these items, the tradeable ones only (soulbound items can't be sold there).
 

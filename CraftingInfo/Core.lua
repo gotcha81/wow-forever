@@ -1,4 +1,4 @@
--- DisenchantInfo: core (namespace, saved settings, error log, events).
+-- Crafting Info: core (namespace, saved settings, error log, events).
 -- Everything lives in the private addon namespace `ns`. The only globals are the
 -- SavedVariables table, the slash commands, the Addon Compartment functions and a
 -- few uniquely named frames.
@@ -6,7 +6,7 @@
 local ADDON_NAME, ns = ...
 ns.ADDON_NAME = ADDON_NAME
 
-local PREFIX = "|cffffd100DisenchantInfo|r: "
+local PREFIX = "|cffffd100Crafting Info|r: "
 
 function ns.Print(msg)
     DEFAULT_CHAT_FRAME:AddMessage(PREFIX .. tostring(msg))
@@ -20,7 +20,7 @@ end
 -- Error log. Our own code runs through ns.Safe, so an error is logged instead of
 -- popping up every frame. The same error only counts up, the chat notice shows at
 -- most once per 10 seconds, at most 50 different errors are kept. It is saved in
--- DisenchantInfoDB.errorLog. /dei errors shows it, /dei errors clear empties it.
+-- CraftingInfoDB.errorLog. /cri errors shows it, /cri errors clear empties it.
 ---------------------------------------------------------------------------------------
 
 local MAX_ERRORS = 50
@@ -52,7 +52,7 @@ local function Record(where, info)
     local t = GetTime and GetTime() or 0
     if t - lastNotice > NOTICE_EVERY then
         lastNotice = t
-        ns.Print(("|cffff8040caught an error (%d different so far). Type /dei errors to see them.|r"):format(#log))
+        ns.Print(("|cffff8040caught an error (%d different so far). Type /cri errors to see them.|r"):format(#log))
     end
 end
 
@@ -97,8 +97,8 @@ end
 
 function ns.ErrorReport()
     local log = ErrorLog()
-    if #log == 0 then return "DisenchantInfo " .. ns.Version() .. ": no errors recorded." end
-    local out = { ("DisenchantInfo %s error log: %d different errors"):format(ns.Version(), #log) }
+    if #log == 0 then return "Crafting Info " .. ns.Version() .. ": no errors recorded." end
+    local out = { ("Crafting Info %s error log: %d different errors"):format(ns.Version(), #log) }
     for i, e in ipairs(log) do
         out[#out + 1] = ""
         out[#out + 1] = ("--- Error %d: %d %s (in %s, version %s, first %s, last %s) ---"):format(
@@ -117,7 +117,7 @@ end
 function ns.ShowCopy(title, text)
     local f = ns.copyFrame
     if not f then
-        f = CreateFrame("Frame", "DisenchantInfoCopyFrame", UIParent, "BackdropTemplate")
+        f = CreateFrame("Frame", "CraftingInfoCopyFrame", UIParent, "BackdropTemplate")
         f:SetSize(560, 380)
         f:SetPoint("CENTER")
         f:SetFrameStrata("DIALOG")
@@ -146,7 +146,7 @@ function ns.ShowCopy(title, text)
         box:SetScript("OnEscapePressed", function() f:Hide() end)
         scroll:SetScrollChild(box)
         f.box = box
-        tinsert(UISpecialFrames, "DisenchantInfoCopyFrame")
+        tinsert(UISpecialFrames, "CraftingInfoCopyFrame")
         ns.copyFrame = f
     end
     f.title:SetText(title)
@@ -172,12 +172,15 @@ ns.defaults = {
     autoScan    = true,         -- look up the materials' AH prices when the Auction House opens
     ahPrices    = {},           -- own AH scan: [itemID or "itemID:suffix"] = { price, time } or { none, time }
     chars       = {},           -- every character's disenchantable items, see Inventory.lua
+    recipes     = {},           -- every character's known recipes, see Professions.lua
+    vendorBuy   = {},           -- [itemID] = what a vendor asks for one (learned at merchants)
     stats       = {},           -- learned results, see Logger.lua
     log         = {},           -- the last disenchants in full (for working out the Salvager)
     errorLog    = {},
 }
 
-local NO_DEEP = { stats = true, log = true, errorLog = true, ahPrices = true, chars = true }
+local NO_DEEP = { stats = true, log = true, errorLog = true, ahPrices = true, chars = true,
+                  recipes = true, vendorBuy = true }
 
 local function ApplyDefaults(db, defaults)
     for k, v in pairs(defaults) do
@@ -201,9 +204,9 @@ events:RegisterEvent("PLAYER_LOGIN")
 events:SetScript("OnEvent", ns.Safe("events", function(self, event, arg1)
     if event == "ADDON_LOADED" then
         if arg1 ~= ADDON_NAME then return end
-        DisenchantInfoDB = DisenchantInfoDB or {}
-        ApplyDefaults(DisenchantInfoDB, ns.defaults)
-        ns.db = DisenchantInfoDB
+        CraftingInfoDB = CraftingInfoDB or {}
+        ApplyDefaults(CraftingInfoDB, ns.defaults)
+        ns.db = CraftingInfoDB
         for _, e in ipairs(pendingErrors) do table.insert(ns.db.errorLog, e) end
         wipe(pendingErrors)
         self:UnregisterEvent("ADDON_LOADED")
@@ -214,6 +217,7 @@ events:SetScript("OnEvent", ns.Safe("events", function(self, event, arg1)
         ns.Safe("disenchant logger", function() ns.Logger:Start() end)()
         ns.Safe("AH prices", function() ns.Prices:Start() end)()
         ns.Safe("inventory", function() ns.Inventory:Start() end)()
+        ns.Safe("professions", function() ns.Professions:Start() end)()
     end
 end))
 
@@ -233,13 +237,13 @@ end)
 local CompartmentEnter = ns.Safe("addon menu tooltip", function(_, button)
     local owner = button or (type(_) == "table" and _) or UIParent
     GameTooltip:SetOwner(owner, "ANCHOR_LEFT")
-    GameTooltip:SetText("DisenchantInfo", 1, 0.82, 0)
+    GameTooltip:SetText("Crafting Info", 1, 0.82, 0)
     GameTooltip:AddLine("Arcane Salvager: " .. ns.Logger:SalvagerText(), 1, 1, 1)
     GameTooltip:AddLine("Left-click: open the settings", 0.8, 0.8, 0.8)
     GameTooltip:AddLine("Right-click: Salvager auto / on / off", 0.8, 0.8, 0.8)
     GameTooltip:Show()
 end)
 
-function DisenchantInfo_OnAddonCompartmentClick(...) CompartmentClick(...) end
-function DisenchantInfo_OnAddonCompartmentEnter(...) CompartmentEnter(...) end
-function DisenchantInfo_OnAddonCompartmentLeave() GameTooltip:Hide() end
+function CraftingInfo_OnAddonCompartmentClick(...) CompartmentClick(...) end
+function CraftingInfo_OnAddonCompartmentEnter(...) CompartmentEnter(...) end
+function CraftingInfo_OnAddonCompartmentLeave() GameTooltip:Hide() end

@@ -1,7 +1,8 @@
-# DisenchantInfo
+# Crafting Info
 
-For enchanters in WoW Forever: hover over an item and its tooltip shows what it
-disenchants into.
+Item tooltips for WoW Forever: what gear disenchants into, whether to disenchant,
+vendor or AH it, and for crafters what reagents cost and what crafting earns.
+(Called DisenchantInfo, `/dei`, up to 0.5.2; the command is now `/cri`.)
 
 Laid out like TSM: a label on the left, the price on the right.
 
@@ -27,9 +28,9 @@ price is known. The **Arcane Salvager** part shows the same rows with the Salvag
 
 - The **AH price** comes from the first of these that has one:
   1. **Auctionator**, if installed (run its scan at the Auction House).
-  2. **Own scan**: when you open the Auction House, DisenchantInfo looks up only the
+  2. **Own scan**: when you open the Auction House, Crafting Info looks up only the
      enchanting materials and your own items (see below; at most once per 15 minutes,
-     `/dei scan` forces it) and saves the lowest buyout. Can be switched off in the settings.
+     `/cri scan` forces it) and saves the lowest buyout. Can be switched off in the settings.
   3. **TradeSkillMaster** (DBMarket). Its market prices come from the TSM desktop app,
      which may not cover Forever realms.
 
@@ -69,6 +70,25 @@ looks up the AH price of each of these items that can be traded, together with t
 enchanting materials, so the prices of what you actually have stay up to date. Log in
 on each character (and open its bank once) to add its items.
 
+## Crafting
+
+Open each of your profession windows once on every character (and again after you
+learn new recipes): Crafting Info writes down the recipes you know and their reagents.
+Like the item list, this is shared by all characters on this WoW account.
+
+- **Hover a reagent** of one of your recipes: its AH price (lowest buyout, what you'd
+  pay), the vendor's price if a vendor sells it, and what a vendor pays for it.
+- **Hover something you can craft**: the **crafting cost** (each reagent at its vendor
+  price when a vendor sells it, else its AH price), one row per reagent, and the
+  **profit**: its AH price after the 5% cut minus the crafting cost (green or red).
+  For a recipe that makes several, the cost is per item.
+- **The AH scan** also looks up your recipes' reagents and what they make, but only
+  for recipes you know, and not reagents that vendors sell (thread, vials, flux, ...).
+  Vendor items are a short built-in list plus everything a merchant you visit sells
+  without limit; visiting the merchant also teaches their price.
+- Enchanting recipes make no item, so there's nothing to hover for them, but their
+  reagents are scanned and priced.
+
 ## Learning from your disenchants
 
 Every disenchant you do is logged: the item, what came out, and whether the Arcane
@@ -80,7 +100,7 @@ the tooltip shows **your own numbers** instead of the standard table.
   chances are not confirmed for WoW Forever, since the game client doesn't contain them.
 - **Arcane Salvager**: nobody has published how much it helps. Its part says "Not known
   yet" until enough disenchants with the Salvager are logged for that group.
-- `/dei stats` compares everything logged without and with the Salvager (dust,
+- `/cri stats` compares everything logged without and with the Salvager (dust,
   essence, shard and crystal: how often and how many). This is where its effect shows first.
 
 ### Is the Salvager active?
@@ -88,19 +108,19 @@ the tooltip shows **your own numbers** instead of the standard table.
 The setting has three choices: **Auto** (default), **On**, **Off**.
 Auto looks for a buff with "Salvager" in its name. If the Salvager gives no buff
 of its own, set it **On** by hand while you disenchant at one, and back to Auto or Off
-afterwards. Use `/dei salvager` or right-click DisenchantInfo in the game's addon menu
+afterwards. Use `/cri salvager` or right-click Crafting Info in the game's addon menu
 to switch. Every tooltip reminds you while it's On by hand.
 
 ## Commands
 
 | Command | |
 |---|---|
-| `/dei` | settings (also: Options > AddOns > DisenchantInfo, or click it in the addon menu) |
-| `/dei salvager` | Salvager auto > on > off (or `/dei salvager on`) |
-| `/dei scan` | look up AH prices now: materials + your items on all characters (Auction House open) |
-| `/dei stats` | what's logged, without vs with the Salvager |
-| `/dei buffs` | your buffs right now (to find the Salvager's buff) |
-| `/dei errors` | caught errors |
+| `/cri` | settings (also: Options > AddOns > Crafting Info, or click it in the addon menu) |
+| `/cri salvager` | Salvager auto > on > off (or `/cri salvager on`) |
+| `/cri scan` | look up AH prices now: materials + your items on all characters (Auction House open) |
+| `/cri stats` | what's logged, without vs with the Salvager |
+| `/cri buffs` | your buffs right now (to find the Salvager's buff) |
+| `/cri errors` | caught errors |
 
 ## Settings
 

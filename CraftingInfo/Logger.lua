@@ -1,4 +1,4 @@
--- DisenchantInfo: logs every disenchant and learns the chances from it, separately
+-- Crafting Info: logs every disenchant and learns the chances from it, separately
 -- without and with the Arcane Salvager.
 --
 -- How a disenchant is caught:
@@ -13,9 +13,9 @@
 -- looks for a buff with "Salvager" in its name. Nobody knows yet whether there is
 -- one, so every log entry also keeps your buffs and the spell ID. With that, the
 -- right signal can be found later. Until then, switch it on by hand
--- (/dei salvager, or right-click the addon menu entry).
+-- (/cri salvager, or right-click the addon menu entry).
 --
--- Saved data (DisenchantInfoDB):
+-- Saved data (CraftingInfoDB):
 --   stats[key][mode] = { n = disenchants, mats = { [itemID] = { hits, qty, min, max } } }
 --     key  = "armor:2:16-20" (class, quality, item level band; see Data.lua)
 --     mode = "base" (without Salvager) or "salv" (with it)
@@ -279,7 +279,7 @@ end
 -- Without vs with Salvager over everything logged: per material kind the share of
 -- disenchants that gave it and the average amount. This is where its effect shows.
 function L:StatsReport()
-    local out = { "DisenchantInfo " .. ns.Version() .. ": what you have logged", "" }
+    local out = { "Crafting Info " .. ns.Version() .. ": what you have logged", "" }
     local totals = { base = { n = 0, kinds = {} }, salv = { n = 0, kinds = {} } }
     local keys = {}
     for key in pairs(ns.db.stats) do keys[#keys + 1] = key end
@@ -317,7 +317,7 @@ function L:StatsReport()
     return table.concat(out, "\n")
 end
 
--- The player's buffs now, to spot a Salvager buff (/dei buffs).
+-- The player's buffs now, to spot a Salvager buff (/cri buffs).
 function L:BuffReport()
     local out = { "Your buffs now (spell ID = name):" }
     for _, b in ipairs(PlayerBuffs()) do

@@ -1,22 +1,27 @@
--- DisenchantInfo: AH prices for the enchanting materials and for your own gear.
+-- Crafting Info: AH prices for the enchanting materials, your own gear, and the
+-- reagents and products of the recipes you know.
 --
 -- Sources, the first one with a price wins:
 --   1. Auctionator (if installed): its own AH scans, read through its public API.
---   2. Own scan: when you open the Auction House, the enchanting materials and the
---      tradeable disenchantable items your characters have (Inventory.lua) are looked
---      up, one at a time (at most once per 15 minutes; /dei scan forces it). The
+--   2. Own scan: when you open the Auction House, these are looked up, one at a time
+--      (at most once per 15 minutes; /cri scan forces it):
+--        - the disenchant materials,
+--        - the tradeable disenchantable items your characters have (Inventory.lua),
+--        - the reagents of your known recipes, except what vendors sell, and what
+--          those recipes make (Professions.lua).
+--      The
 --      lowest buyout is saved with the time it was seen; an item with no listings is
 --      saved as "none listed".
 --   3. TSM's DBMarket (needs the TSM desktop app for its data).
 --
--- Saved in DisenchantInfoDB.ahPrices: materials by item ID (a number), gear by
+-- Saved in CraftingInfoDB.ahPrices: materials, reagents, products by item ID (a number), gear by
 -- "itemID:suffixID" (a string; random "of the Bear" items differ in price).
 
 local _, ns = ...
 local P = {}
 ns.Prices = P
 
-local CALLER = "DisenchantInfo"  -- Auctionator wants to know who asks
+local CALLER = "CraftingInfo"  -- Auctionator wants to know who asks
 local RESCAN_AFTER = 15 * 60      -- seconds between automatic scans
 local WAIT = 5                    -- seconds to wait for the answer to one lookup
 P.AH_CUT = 0.05                   -- the Auction House keeps 5% of a sale
@@ -62,7 +67,8 @@ local function TSMPrice(itemString)
     return Positive(pcall(TSM_API.GetCustomPriceValue, "DBMarket", itemString))
 end
 
--- A material: price, source ("Auctionator" / "scan" / "TSM"), and for "scan" when seen.
+-- A material / reagent / product: price, source ("Auctionator" / "scan" / "TSM"),
+-- for "scan" when it was seen, and noneListed = true when the last scan found none.
 function P:Get(id)
     if self:HasAuctionator() then
         local v = Positive(pcall(AuctionatorAPI().GetAuctionPriceByItemID, CALLER, id))
@@ -72,6 +78,7 @@ function P:Get(id)
     if type(e) == "table" and type(e.price) == "number" and e.price > 0 then return e.price, "scan", e.time end
     local v = TSMPrice("i:" .. id)
     if v then return v, "TSM" end
+    if type(e) == "table" and e.none then return nil, "scan", e.time, true end
 end
 
 -- A piece of gear (from its link): price, source, time seen (scan), and
@@ -128,6 +135,8 @@ local function Finish(found)
         if found[current.id] then
             ns.db.ahPrices[current.id] = { price = found[current.id], time = now }
             saved = saved + 1
+        else
+            ns.db.ahPrices[current.id] = { none = true, time = now } -- none on the AH right now
         end
     else
         for k, price in pairs(found) do
@@ -163,7 +172,8 @@ end
 
 local function BuildQueue()
     local q = {}
-    for _, id in ipairs(ns.Data.MATERIALS) do q[#q + 1] = { kind = "mat", id = id } end
+    local queued = {}
+    for _, id in ipairs(ns.Data.MATERIALS) do q[#q + 1] = { kind = "mat", id = id }; queued[id] = true end
     -- gear: one lookup per item ID, covering every suffix of it you have
     local byID = {}
     for key, e in pairs(ns.Inventory:Tradeable()) do
@@ -174,7 +184,16 @@ local function BuildQueue()
             q[#q + 1] = job
         end
         job.keys[key] = true
+        queued[e.id] = true
     end
+    -- crafting: reagents (not vendor items) and products of your recipes
+    local crafting = {}
+    for id in pairs(ns.Professions:ScanItems()) do
+        if not queued[id] then crafting[#crafting + 1] = id end
+    end
+    table.sort(crafting)
+    for _, id in ipairs(crafting) do q[#q + 1] = { kind = "mat", id = id } end
+    q.crafting = #crafting
     return q
 end
 
@@ -191,8 +210,8 @@ function P:Scan(force)
     if not force and ns.db.lastScan and time() - ns.db.lastScan < RESCAN_AFTER then return end
     queue = BuildQueue()
     total, saved, current = #queue, 0, nil
-    ns.Print(("checking AH prices: %d enchanting materials and %d of your items..."):format(
-        #ns.Data.MATERIALS, total - #ns.Data.MATERIALS))
+    ns.Print(("checking AH prices: %d disenchant materials, %d of your items, %d crafting reagents and products..."):format(
+        #ns.Data.MATERIALS, total - #ns.Data.MATERIALS - queue.crafting, queue.crafting))
     frame:SetScript("OnUpdate", ns.Safe("AH scan", Tick))
 end
 

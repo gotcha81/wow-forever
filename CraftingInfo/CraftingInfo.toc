@@ -1,0 +1,23 @@
+## Interface: 16001
+## Title: Crafting Info
+## Notes: Item tooltips: disenchant results (with the Arcane Salvager), vendor and AH prices, disenchant / vendor / AH advice, reagent prices and crafting cost + profit for your recipes. /cri
+## Author: gotcha81
+## Version: 0.6.0
+## IconTexture: Interface\Icons\Trade_BlackSmithing
+## OptionalDeps: Auctionator, TradeSkillMaster
+## SavedVariables: CraftingInfoDB
+## AddonCompartmentFunc: CraftingInfo_OnAddonCompartmentClick
+## AddonCompartmentFuncOnEnter: CraftingInfo_OnAddonCompartmentEnter
+## AddonCompartmentFuncOnLeave: CraftingInfo_OnAddonCompartmentLeave
+## X-License: MIT
+## X-Website: https://github.com/gotcha81/wow-forever
+
+Core.lua
+Data.lua
+Logger.lua
+Prices.lua
+Inventory.lua
+Professions.lua
+Tooltip.lua
+Options.lua
+Commands.lua
