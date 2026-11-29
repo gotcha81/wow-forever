@@ -53,7 +53,7 @@ local function Record(recipeInfo)
     if type(recipeInfo) ~= "table" then return nil end
     local R = ns.Professions
     local list = R.current and R:List(R.current)
-    if list ~= builtFor then
+    if not byID or list ~= builtFor then
         byID, byName, builtFor = {}, {}, list
         for _, rec in ipairs(list or {}) do
             if rec.id then byID[rec.id] = rec end
@@ -157,7 +157,7 @@ local function ShowDetails(recipeInfo)
     local n = 0
     local function Add(left, right)
         n = n + 1
-        local l = d:Line(n)
+        local l = d.Line(n)
         l.left:SetText(left or "")
         l.right:SetText(right or "")
         l.left:Show(); l.right:Show()
@@ -439,8 +439,8 @@ local function FindNoResults()
     if not list then return end
     local known = list.NoResultsText or (list.ScrollBox and list.ScrollBox.NoResultsText)
     if known then return known end
-    for _, parent in ipairs({ list, list.ScrollBox }) do
-        for _, region in ipairs({ parent:GetRegions() }) do
+    local function Search(frame, depth)
+        for _, region in ipairs({ frame:GetRegions() }) do
             if region.GetText and region:GetObjectType() == "FontString" then
                 local text = region:GetText()
                 if type(text) == "string" and not (issecretvalue and issecretvalue(text))
@@ -449,11 +449,29 @@ local function FindNoResults()
                 end
             end
         end
+        if depth >= 6 then return end
+        for _, child in ipairs({ frame:GetChildren() }) do
+            if child ~= Own.frame then
+                local hit = Search(child, depth + 1)
+                if hit then return hit end
+            end
+        end
     end
+    -- the recipe list first, then the whole crafting page
+    return Search(list, 0) or (Page() and Search(Page(), 0))
 end
 
 function Own:NoResultsText(visible)
     if not visible and not self.noResults then self.noResults = FindNoResults() end
+    if not visible and not self.noResults then
+        -- the game may set the text a moment later
+        C_Timer.After(0.5, ns.Safe("no results text", function()
+            if not self.noResults and self.frame and self.frame:IsShown() then
+                self.noResults = FindNoResults()
+                if self.noResults then found.noResults = true; self.noResults:SetAlpha(0) end
+            end
+        end))
+    end
     local fs = self.noResults
     if not fs then return end
     found.noResults = true
@@ -504,7 +522,7 @@ function I:Refresh()
     if not installed then return end
     local w = Window()
     if not (w and w:IsShown()) then return end
-    builtFor = nil
+    byID, builtFor = nil, nil
     DecorateAll()
     if selected then ShowDetails(selected) end
     Own:Update()
@@ -536,6 +554,9 @@ function I:Report()
         "Row hook (profit per recipe): " .. yn(found.rowHook),
         "Filter API (C_TradeSkillUI.SetShowLearned/Unlearned + Menu): " .. yn(found.filterApi),
         "Filter menu opened with our options this session: " .. tostring(filterSeen),
+        "Game's filter now: show learned = " .. tostring(C_TradeSkillUI.GetShowLearned and C_TradeSkillUI.GetShowLearned())
+            .. ", show unlearned = " .. tostring(C_TradeSkillUI.GetShowUnlearned and C_TradeSkillUI.GetShowUnlearned())
+            .. ", game's list now shows " .. tostring((NativeCounts())) .. " recipes",
         "Details box shown this session: " .. tostring(found.details == true),
         "Scan button: " .. yn(found.scan),
         "Last 'Not learned' check: " .. (I.lastCheck and ("mode " .. tostring(I.lastCheck.mode)
