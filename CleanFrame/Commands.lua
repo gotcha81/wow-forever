@@ -10,6 +10,7 @@ local HELP = {
     "/cfr export | import : copy all settings as text / paste settings",
     "/cfr minimap on | off : show or hide the minimap button",
     "/cfr errors : caught errors (/cfr errors clear empties the list)",
+    "/cfr raidicon : details on the raid target icon of each frame (for troubleshooting)",
 }
 
 SLASH_CLEANFRAME1 = "/cfr"
@@ -33,6 +34,8 @@ SlashCmdList.CLEANFRAME = ns.Safe("slash command", function(msg)
     elseif cmd == "minimap" and (rest == "on" or rest == "off") then
         ns.MinimapButton:SetShown(rest == "on")
         ns.Print("minimap button " .. (rest == "on" and "shown." or "hidden."))
+    elseif cmd == "raidicon" then
+        ns.Frames:RaidIconReport() -- diagnostics: why the raid target icon shows or not
     elseif cmd == "errors" then
         if rest == "clear" then
             ns.ClearErrors()

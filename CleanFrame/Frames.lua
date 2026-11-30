@@ -668,13 +668,45 @@ local function ShowRaidIcon(f, index)
     local icon = f.raidIcon
     if index and ns.db.frames[f.unit].raidIcon then
         if icon.index ~= index then
-            local col, row = (index - 1) % 4, math.floor((index - 1) / 4)
-            icon:SetTexCoord(col / 4, (col + 1) / 4, row / 4, (row + 1) / 4)
+            if icon.sheet then
+                -- the icon's cell in the 4 x 4 sheet
+                local col, row = (index - 1) % 4, math.floor((index - 1) / 4)
+                icon:SetTexCoord(col / 4, (col + 1) / 4, row / 4, (row + 1) / 4)
+            else
+                -- no sheet on this client: the game's one-file-per-icon art instead
+                icon:SetTexture("Interface\\TargetingFrame\\UI-RaidTargetingIcon_" .. index)
+                icon:SetTexCoord(0, 1, 0, 1)
+            end
             icon.index = index
         end
         icon:Show()
     else
         icon:Hide()
+    end
+end
+
+-- /cfr raidicon: why the raid target icon does or doesn't show, one chat line per frame
+-- (setting, the game's icon number, whether the icon is shown and visible, its size, where
+-- it sits, the texture). For finding out what the client does; nothing is changed.
+function F:RaidIconReport()
+    local function Show(v)
+        if v == nil then return "nil" end
+        if IsSecret(v) then return "secret" end
+        if type(v) == "number" then return ("%.1f"):format(v) end
+        return tostring(v)
+    end
+    for _, unit in ipairs(F.UNITS) do
+        local f, s = frames[unit], ns.db.frames[unit]
+        local icon = f and f.raidIcon
+        if icon then
+            local okIdx, idx = pcall(GetRaidTargetIndex or function() end, unit)
+            local l, b, w, h = icon:GetRect()
+            local tw = f.healthLeft:GetStringWidth()
+            ns.Print(("%s: setting %s, offset %s, size %s | game index %s | shown %s, visible %s | rect %s,%s %sx%s | left text width %s | texture %s"):format(
+                unit, tostring(s.raidIcon), tostring(s.raidIconOffset), tostring(s.raidIconSize),
+                okIdx and Show(idx) or "error", tostring(icon:IsShown()), tostring(icon:IsVisible()),
+                Show(l), Show(b), Show(w), Show(h), Show(tw), Show(icon:GetTexture())))
+        end
     end
 end
 
@@ -917,9 +949,8 @@ local function ApplyLayout(f)
     local hpFont = math.max(8, math.min(14, db.healthHeight - 6))
     f.healthLeft:SetFont(STANDARD_TEXT_FONT, hpFont, "OUTLINE")
     f.healthRight:SetFont(STANDARD_TEXT_FONT, hpFont, "OUTLINE")
-    -- raid target icon: right after the left health text, as tall as the bar allows
-    local iconSize = math.max(8, math.min(24, db.healthHeight - 4))
-    f.raidIcon:SetSize(iconSize, iconSize)
+    -- raid target icon: right after the left health text, its own size setting
+    f.raidIcon:SetSize(db.raidIconSize, db.raidIconSize)
     f.raidIcon:ClearAllPoints()
     f.raidIcon:SetPoint("LEFT", f.healthLeft, "RIGHT", db.raidIconOffset, 0)
 
@@ -1105,8 +1136,9 @@ local function CreateUnitFrame(unit)
     -- The left text has only a LEFT anchor, so it is exactly as wide as what it shows,
     -- and the raid target icon (anchored to its right end in ApplyLayout) follows it.
     f.raidIcon = f.healthLeft:GetParent():CreateTexture(nil, "OVERLAY")
-    f.raidIcon:SetTexture(RAID_ICONS)
-    f.raidIcon:SetSize(16, 16)
+    -- SetTexture returns false when the file doesn't exist on this client
+    f.raidIcon.sheet = f.raidIcon:SetTexture(RAID_ICONS) ~= false
+    f.raidIcon:SetDrawLayer("OVERLAY", 7) -- over the bar texts' layer
     f.raidIcon:Hide()
 
     f.power = NewBar(f)

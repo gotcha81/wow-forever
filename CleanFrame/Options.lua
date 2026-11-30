@@ -337,6 +337,9 @@ function O:Create()
         Slider(c, "Raid target icon offset", 16, y, -20, 100, 1,
             function() return fs.raidIconOffset end, function(v) fs.raidIconOffset = v end, true)
         y = y - 28
+        Slider(c, "Raid target icon size", 16, y, 8, 40, 1,
+            function() return fs.raidIconSize end, function(v) fs.raidIconSize = v end, true)
+        y = y - 28
         Cycle(c, "Health colour", 16, y, 220, HEALTH_COLORS,
             function() return fs.healthColor end, function(v) fs.healthColor = v end)
         y = y - 28

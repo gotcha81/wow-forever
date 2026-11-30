@@ -46,7 +46,8 @@ Every frame tab has the same settings, so each frame is set up on its own:
 - **Raid target icon**: the unit's raid target icon (skull, cross, star, ...) on the health bar,
   right after the left text (`85% [skull]        4200/5000`). On by default; turn it off per frame.
   **Raid target icon offset** (slider or type the number, -20 to 100, default 4) is the gap in pixels
-  between the text and the icon. Test mode and unlocked frames show a sample icon so you can set it.
+  between the text and the icon; **Raid target icon size** (8 to 40, default 16) sets how big it is.
+  Test mode and unlocked frames show a sample icon so you can set it.
 - **Health colour**: green, or the class colour for players
 - **Bar style**: Solid (one flat colour, the default), Gradient, Glossy, Striped or Classic (the game's own bar look). Class and power colours work with every style. The textures are drawn by `tools/make_bar_textures.py`.
 - **Incoming heals**: heals on the way show as an extra piece after the health, in the health colour, 50% see-through (adjustable, on/off per frame).
@@ -76,6 +77,7 @@ Sizes and positions can't change in combat (a game rule); they apply when combat
 | `/cfr reset` | default positions |
 | `/cfr export` / `/cfr import` | copy all settings as text / paste settings |
 | `/cfr minimap on\|off` | show or hide the minimap button |
+| `/cfr raidicon` | details on each frame's raid target icon, for troubleshooting |
 | `/cfr errors` | caught errors (`/cfr errors clear` empties the list) |
 
 `/cleanframe` works the same as `/cfr`.
