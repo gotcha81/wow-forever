@@ -654,23 +654,38 @@ local RAID_ICONS = "Interface\\TargetingFrame\\UI-RaidTargetingIcons"
 -- offset can be set without being in a group.
 local SAMPLE_RAID_ICON = { player = 1, target = 8, targettarget = 7, focus = 2, pet = 5 }
 
--- The unit's raid target icon number (1-8), or nil when it has none or the game hides it
--- from addons (a secret number can't be used to pick the icon).
+-- The unit's raid target icon number: 1-8, nil when it has none, or a SECRET value. On
+-- WoW Forever the game hides this number from addons (seen in game with /cfr raidicon:
+-- "game index secret", also solo), so it is passed on as it is; see ShowRaidIcon.
 local function RaidIconIndex(unit)
     if not GetRaidTargetIndex then return nil end
     local ok, index = pcall(GetRaidTargetIndex, unit)
-    if not ok or IsSecret(index) or type(index) ~= "number" then return nil end
-    if index >= 1 and index <= 8 then return index end
+    if not ok then return nil end
+    if IsSecret(index) then return index end
+    if type(index) == "number" and index >= 1 and index <= 8 then return index end
 end
 
--- index: 1-8 shows that icon (if the frame's setting is on), nil hides it.
+-- index: 1-8 shows that icon (if the frame's setting is on), nil hides it. A secret index
+-- can't be compared or used for maths, but the game's own SetRaidTargetIconTexture still
+-- draws it (and draws nothing when the unit has no icon); the same way the Nucleus addon
+-- does it on Forever.
 local function ShowRaidIcon(f, index)
     local icon = f.raidIcon
+    if index ~= nil and IsSecret(index) then
+        if ns.db.frames[f.unit].raidIcon and SetRaidTargetIconTexture then
+            icon.index = nil -- the texture is the game's now; repaint fully next time
+            icon:SetShown(pcall(SetRaidTargetIconTexture, icon, index))
+        else
+            icon:Hide()
+        end
+        return
+    end
     if index and ns.db.frames[f.unit].raidIcon then
         if icon.index ~= index then
             if icon.sheet then
                 -- the icon's cell in the 4 x 4 sheet
                 local col, row = (index - 1) % 4, math.floor((index - 1) / 4)
+                icon:SetTexture(RAID_ICONS) -- (the game's setter may have changed it)
                 icon:SetTexCoord(col / 4, (col + 1) / 4, row / 4, (row + 1) / 4)
             else
                 -- no sheet on this client: the game's one-file-per-icon art instead
