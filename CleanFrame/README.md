@@ -43,6 +43,10 @@ Every frame tab has the same settings, so each frame is set up on its own:
 - **Show** the frame or not
 - **Health / power text**: a text on the left and one on the right of each bar, each
   none, remaining (`1234`), value (`1234 / 2000`), percent (`62%`) or both. Default: percent left, value right.
+- **Raid target icon**: the unit's raid target icon (skull, cross, star, ...) on the health bar,
+  right after the left text (`85% [skull]        4200/5000`). On by default; turn it off per frame.
+  **Raid target icon offset** (slider or type the number, -20 to 100, default 4) is the gap in pixels
+  between the text and the icon. Test mode and unlocked frames show a sample icon so you can set it.
 - **Health colour**: green, or the class colour for players
 - **Bar style**: Solid (one flat colour, the default), Gradient, Glossy, Striped or Classic (the game's own bar look). Class and power colours work with every style. The textures are drawn by `tools/make_bar_textures.py`.
 - **Incoming heals**: heals on the way show as an extra piece after the health, in the health colour, 50% see-through (adjustable, on/off per frame).

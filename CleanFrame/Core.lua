@@ -192,6 +192,10 @@ local function FrameDefaults(point, x, y, scale, debuffs)
                     friendly = "dispellable", enemy = "all" },
         buffs   = { shown = debuffs, max = 16, size = 20, perRow = 8, position = "under" },
         pvpIcon = true,                      -- faction crest before the level while PvP flagged (not on the pet frame)
+        -- Raid target icon (skull, cross, ...) on the health bar, right after the left text;
+        -- raidIconOffset = pixels between the end of that text and the icon (negative = closer).
+        raidIcon       = true,
+        raidIconOffset = 4,
         border = "auto",                     -- "auto" (level colour; class colour on your own frame) or "custom"
         color = { r = 0.6, g = 0.6, b = 0.6 }, -- the custom border colour
     }

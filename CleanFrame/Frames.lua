@@ -3,7 +3,8 @@
 -- Each frame, top to bottom, inside a coloured border:
 --   name bar   : small, the name on the left, "Elite" / "Boss" on the right
 --   health bar : text on the left and on the right, each none / value / percent / both
---                (default: percent left, value right; also "remaining" = current only)
+--                (default: percent left, value right; also "remaining" = current only),
+--                with the unit's raid target icon right after the left text
 --   power bar  : mana, rage, energy, ... in its own colour, same text choices
 --
 -- The frames are secure unit buttons, so left-click targets and right-click opens
@@ -638,6 +639,45 @@ local function PvPFaction(unit)
     if Flag(UnitIsPVP, unit) or Flag(UnitIsPVPFreeForAll, unit) then return Faction(unit) end
 end
 
+---------------------------------------------------------------------------------------
+-- Raid target icon (skull, cross, star, ...) on the health bar, right after the left
+-- text: "85% [skull]          4200/5000". The icon is anchored to the end of the left
+-- text, so it follows the text's width without any maths on the (possibly secret)
+-- numbers. "Raid target icon offset" moves it further right (or left, if negative).
+-- Per frame on/off (default on) and offset (default 4).
+---------------------------------------------------------------------------------------
+
+-- All eight icons sit in one file, a 4 x 4 grid (row 1: star circle diamond triangle,
+-- row 2: moon square cross skull).
+local RAID_ICONS = "Interface\\TargetingFrame\\UI-RaidTargetingIcons"
+-- Sample icons for test mode and unlocked frames, a different one per frame, so the
+-- offset can be set without being in a group.
+local SAMPLE_RAID_ICON = { player = 1, target = 8, targettarget = 7, focus = 2, pet = 5 }
+
+-- The unit's raid target icon number (1-8), or nil when it has none or the game hides it
+-- from addons (a secret number can't be used to pick the icon).
+local function RaidIconIndex(unit)
+    if not GetRaidTargetIndex then return nil end
+    local ok, index = pcall(GetRaidTargetIndex, unit)
+    if not ok or IsSecret(index) or type(index) ~= "number" then return nil end
+    if index >= 1 and index <= 8 then return index end
+end
+
+-- index: 1-8 shows that icon (if the frame's setting is on), nil hides it.
+local function ShowRaidIcon(f, index)
+    local icon = f.raidIcon
+    if index and ns.db.frames[f.unit].raidIcon then
+        if icon.index ~= index then
+            local col, row = (index - 1) % 4, math.floor((index - 1) / 4)
+            icon:SetTexCoord(col / 4, (col + 1) / 4, row / 4, (row + 1) / 4)
+            icon.index = index
+        end
+        icon:Show()
+    else
+        icon:Hide()
+    end
+end
+
 local function ShowPlaceholder(f)
     -- Unlocked and nothing to show: a sample so the frame can be placed.
     local s = ns.db.frames[f.unit]
@@ -645,6 +685,7 @@ local function ShowPlaceholder(f)
     f.name:SetText(F.LABELS[f.unit])
     f.class:SetText(f.unit == "player" and "" or "|cffffd100Elite|r")
     ShowPvP(f, PvPFaction("player")) -- only when you really are flagged
+    ShowRaidIcon(f, SAMPLE_RAID_ICON[f.unit]) -- sample, so the offset can be set
     f.health:SetMinMaxValues(0, 100); f.health:SetValue(75)
     f.health:SetStatusBarColor(0, 0.8, 0)
     f.healthLeft:SetText(BarText(s.healthLeft, 7500, 10000))
@@ -696,6 +737,7 @@ local function ShowTest(f)
     SetNameLevel(f, t.name or UnitName("player") or "Player", t.level or UnitLevel("player"))
     f.class:SetText(t.tag or "")
     ShowPvP(f, PvPFaction("player")) -- only when you really are flagged
+    ShowRaidIcon(f, SAMPLE_RAID_ICON[f.unit]) -- sample, so the offset can be set
     f.health:SetMinMaxValues(0, t.max); f.health:SetValue(hp)
     if s.healthColor == "class" and f.unit == "player" then
         SetHealthColor(f, ClassColor("player"))
@@ -759,6 +801,7 @@ function F:Draw(f)
     end
     f.class:SetText(tag)
     ShowPvP(f, PvPFaction(unit))
+    ShowRaidIcon(f, RaidIconIndex(unit))
 
     -- health
     local hp, hpMax, hpUnit = Values(unit, "health")
@@ -874,6 +917,11 @@ local function ApplyLayout(f)
     local hpFont = math.max(8, math.min(14, db.healthHeight - 6))
     f.healthLeft:SetFont(STANDARD_TEXT_FONT, hpFont, "OUTLINE")
     f.healthRight:SetFont(STANDARD_TEXT_FONT, hpFont, "OUTLINE")
+    -- raid target icon: right after the left health text, as tall as the bar allows
+    local iconSize = math.max(8, math.min(24, db.healthHeight - 4))
+    f.raidIcon:SetSize(iconSize, iconSize)
+    f.raidIcon:ClearAllPoints()
+    f.raidIcon:SetPoint("LEFT", f.healthLeft, "RIGHT", db.raidIconOffset, 0)
 
     f.power:ClearAllPoints()
     f.power:SetPoint("TOPLEFT", f.health, "BOTTOMLEFT", 0, -1)
@@ -1054,6 +1102,12 @@ local function CreateUnitFrame(unit)
     f.health = NewBar(f)
     f.heal = NewOverlay(f.health, false)
     f.healthLeft, f.healthRight = SideTexts(f.health, 11)
+    -- The left text has only a LEFT anchor, so it is exactly as wide as what it shows,
+    -- and the raid target icon (anchored to its right end in ApplyLayout) follows it.
+    f.raidIcon = f.healthLeft:GetParent():CreateTexture(nil, "OVERLAY")
+    f.raidIcon:SetTexture(RAID_ICONS)
+    f.raidIcon:SetSize(16, 16)
+    f.raidIcon:Hide()
 
     f.power = NewBar(f)
     f.cost = NewOverlay(f.power, true)
@@ -1143,6 +1197,8 @@ local function OnEvent(_, event, unit, castGUID, spellID)
         F:Draw(frames.target); F:Draw(frames.focus) -- numbers may now be readable (or not)
     elseif event == "PLAYER_LEVEL_UP" or event == "PLAYER_ENTERING_WORLD" then
         F:DrawAll() -- the level colours depend on your level
+    elseif event == "RAID_TARGET_UPDATE" then
+        F:DrawAll() -- a raid target icon was put on or taken off someone (any unit)
     elseif event == "UNIT_PET" then
         if unit == "player" then F:Draw(frames.pet) end -- pet summoned, dismissed or mind control
     elseif event == "UNIT_TARGET" then
@@ -1165,7 +1221,7 @@ function F:Create()
     for _, e in ipairs({ "PLAYER_TARGET_CHANGED", "PLAYER_FOCUS_CHANGED", "PLAYER_LEVEL_UP",
                          "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED",
                          "NAME_PLATE_UNIT_ADDED", "NAME_PLATE_UNIT_REMOVED", "PLAYER_UPDATE_RESTING",
-                         "PLAYER_FLAGS_CHANGED" }) do
+                         "PLAYER_FLAGS_CHANGED", "RAID_TARGET_UPDATE" }) do
         pcall(ev.RegisterEvent, ev, e)
     end
     ev:SetScript("OnEvent", ns.Safe("unit events", OnEvent))

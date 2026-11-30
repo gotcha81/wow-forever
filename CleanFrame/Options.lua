@@ -329,6 +329,14 @@ function O:Create()
             Cycle(c, t[1], 16, y, 220, TEXT_CHOICES, function() return fs[key] end, function(v) fs[key] = v end)
             y = y - 28
         end
+        -- Raid target icon: after the left health text; the offset (slider or typed number)
+        -- is the gap in pixels between that text and the icon.
+        Check(c, "Show the raid target icon after the left health text", 16, y,
+            function() return fs.raidIcon end, function(v) fs.raidIcon = v; Changed() end)
+        y = y - 28
+        Slider(c, "Raid target icon offset", 16, y, -20, 100, 1,
+            function() return fs.raidIconOffset end, function(v) fs.raidIconOffset = v end, true)
+        y = y - 28
         Cycle(c, "Health colour", 16, y, 220, HEALTH_COLORS,
             function() return fs.healthColor end, function(v) fs.healthColor = v end)
         y = y - 28
