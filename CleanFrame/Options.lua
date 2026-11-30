@@ -173,7 +173,8 @@ local function PickColor(c, onChange)
     end
 end
 
-local function Swatch(parent, x, y, getColor)
+-- A colour button. title / tip: its tooltip (default: the custom border colour's).
+local function Swatch(parent, x, y, getColor, title, tip)
     local b = CreateFrame("Button", nil, parent, "BackdropTemplate")
     b:SetSize(22, 22)
     b:SetPoint("TOPLEFT", x, y)
@@ -188,8 +189,8 @@ local function Swatch(parent, x, y, getColor)
     end))
     b:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetText("Custom border colour")
-        GameTooltip:AddLine("Used when the border is set to Custom colour.", 0.8, 0.8, 0.8, true)
+        GameTooltip:SetText(title or "Custom border colour")
+        GameTooltip:AddLine(tip or "Used when the border is set to Custom colour.", 0.8, 0.8, 0.8, true)
         GameTooltip:Show()
     end)
     b:SetScript("OnLeave", GameTooltip_Hide)
@@ -339,6 +340,15 @@ function O:Create()
         y = y - 28
         Slider(c, "Raid target icon size", 16, y, 8, 40, 1,
             function() return fs.raidIconSize end, function(v) fs.raidIconSize = v end, true)
+        y = y - 28
+        -- Outline around the icon (its own colour, white by default) for contrast on any bar.
+        Check(c, "Outline around the raid target icon", 16, y,
+            function() return fs.raidIconOutline end, function(v) fs.raidIconOutline = v; Changed() end)
+        Swatch(c, 16 + 290, y, function() return fs.raidIconOutlineColor end,
+            "Raid target icon outline colour", "The colour of the outline around the raid target icon.")
+        y = y - 28
+        Slider(c, "Outline thickness", 16, y, 1, 8, 1,
+            function() return fs.raidIconOutlineSize end, function(v) fs.raidIconOutlineSize = v end, true)
         y = y - 28
         Cycle(c, "Health colour", 16, y, 220, HEALTH_COLORS,
             function() return fs.healthColor end, function(v) fs.healthColor = v end)

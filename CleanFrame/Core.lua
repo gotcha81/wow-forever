@@ -198,6 +198,11 @@ local function FrameDefaults(point, x, y, scale, debuffs)
         raidIcon       = true,
         raidIconOffset = 4,
         raidIconSize   = 16,
+        -- An outline around the icon in its own colour, so it shows on any bar colour;
+        -- raidIconOutlineSize = how many pixels it reaches past the icon on each side.
+        raidIconOutline      = true,
+        raidIconOutlineColor = { r = 1, g = 1, b = 1 },
+        raidIconOutlineSize  = 2,
         border = "auto",                     -- "auto" (level colour; class colour on your own frame) or "custom"
         color = { r = 0.6, g = 0.6, b = 0.6 }, -- the custom border colour
     }

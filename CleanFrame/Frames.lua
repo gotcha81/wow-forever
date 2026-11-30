@@ -644,7 +644,14 @@ end
 -- text: "85% [skull]          4200/5000". The icon is anchored to the end of the left
 -- text, so it follows the text's width without any maths on the (possibly secret)
 -- numbers. "Raid target icon offset" moves it further right (or left, if negative).
--- Per frame on/off (default on) and offset (default 4).
+-- Per frame: on/off (default on), offset (default 4) and size (default 16).
+--
+-- Outline: so the icon stands out on any bar colour (a green triangle on a green bar),
+-- two slightly bigger copies of the same icon are drawn behind it, greyed and tinted with
+-- the outline colour (white by default); only their edge shows around the icon. Copies of
+-- the icon, not a square frame, because Forever hides whether a unit has an icon at all
+-- (see RaidIconIndex): the game draws nothing for the copies either when there is none,
+-- so the outline never shows on an unmarked unit. Per frame on/off, colour, thickness.
 ---------------------------------------------------------------------------------------
 
 -- All eight icons sit in one file, a 4 x 4 grid (row 1: star circle diamond triangle,
@@ -656,7 +663,7 @@ local SAMPLE_RAID_ICON = { player = 1, target = 8, targettarget = 7, focus = 2, 
 
 -- The unit's raid target icon number: 1-8, nil when it has none, or a SECRET value. On
 -- WoW Forever the game hides this number from addons (seen in game with /cfr raidicon:
--- "game index secret", also solo), so it is passed on as it is; see ShowRaidIcon.
+-- "game index secret", also solo), so it is passed on as it is; see PaintRaidIcon.
 local function RaidIconIndex(unit)
     if not GetRaidTargetIndex then return nil end
     local ok, index = pcall(GetRaidTargetIndex, unit)
@@ -665,38 +672,47 @@ local function RaidIconIndex(unit)
     if type(index) == "number" and index >= 1 and index <= 8 then return index end
 end
 
--- index: 1-8 shows that icon (if the frame's setting is on), nil hides it. A secret index
--- can't be compared or used for maths, but the game's own SetRaidTargetIconTexture still
--- draws it (and draws nothing when the unit has no icon); the same way the Nucleus addon
--- does it on Forever.
-local function ShowRaidIcon(f, index)
-    local icon = f.raidIcon
-    if index ~= nil and IsSecret(index) then
-        if ns.db.frames[f.unit].raidIcon and SetRaidTargetIconTexture then
-            icon.index = nil -- the texture is the game's now; repaint fully next time
-            icon:SetShown(pcall(SetRaidTargetIconTexture, icon, index))
-        else
-            icon:Hide()
-        end
-        return
+-- Puts icon `index` (1-8 or a secret value) on texture `tex`. Returns true if it worked.
+-- A secret index can't be compared or used for maths, but the game's own
+-- SetRaidTargetIconTexture still draws it (and draws nothing when the unit has no icon);
+-- the same way the Nucleus addon does it on Forever (confirmed in game, 0.14.2).
+local function PaintRaidIcon(tex, index)
+    if IsSecret(index) then
+        tex.index = nil -- the texture is the game's now; repaint fully next time
+        return SetRaidTargetIconTexture and pcall(SetRaidTargetIconTexture, tex, index) or false
     end
-    if index and ns.db.frames[f.unit].raidIcon then
-        if icon.index ~= index then
-            if icon.sheet then
-                -- the icon's cell in the 4 x 4 sheet
-                local col, row = (index - 1) % 4, math.floor((index - 1) / 4)
-                icon:SetTexture(RAID_ICONS) -- (the game's setter may have changed it)
-                icon:SetTexCoord(col / 4, (col + 1) / 4, row / 4, (row + 1) / 4)
-            else
-                -- no sheet on this client: the game's one-file-per-icon art instead
-                icon:SetTexture("Interface\\TargetingFrame\\UI-RaidTargetingIcon_" .. index)
-                icon:SetTexCoord(0, 1, 0, 1)
-            end
-            icon.index = index
+    if tex.index ~= index then
+        if tex.sheet then
+            -- the icon's cell in the 4 x 4 sheet
+            local col, row = (index - 1) % 4, math.floor((index - 1) / 4)
+            tex:SetTexture(RAID_ICONS) -- (the game's setter may have changed it)
+            tex:SetTexCoord(col / 4, (col + 1) / 4, row / 4, (row + 1) / 4)
+        else
+            -- no sheet on this client: the game's one-file-per-icon art instead
+            tex:SetTexture("Interface\\TargetingFrame\\UI-RaidTargetingIcon_" .. index)
+            tex:SetTexCoord(0, 1, 0, 1)
         end
-        icon:Show()
-    else
-        icon:Hide()
+        tex.index = index
+    end
+    return true
+end
+
+-- index: 1-8 or a secret value shows that icon (if the frame's setting is on) with its
+-- outline (if that is on too); nil hides both.
+local function ShowRaidIcon(f, index)
+    local s = ns.db.frames[f.unit]
+    local icon = f.raidIcon
+    local on = index ~= nil and s.raidIcon
+    icon:SetShown(on and PaintRaidIcon(icon, index) or false)
+    local c = s.raidIconOutlineColor
+    for _, copy in ipairs(f.raidOutline) do
+        local shown = on and s.raidIconOutline and PaintRaidIcon(copy, index) or false
+        if shown then
+            -- set again after painting, in case the game's setter resets them
+            copy:SetDesaturated(true)
+            copy:SetVertexColor(c.r, c.g, c.b, 1)
+        end
+        copy:SetShown(shown)
     end
 end
 
@@ -968,6 +984,13 @@ local function ApplyLayout(f)
     f.raidIcon:SetSize(db.raidIconSize, db.raidIconSize)
     f.raidIcon:ClearAllPoints()
     f.raidIcon:SetPoint("LEFT", f.healthLeft, "RIGHT", db.raidIconOffset, 0)
+    -- its outline: copies centred on the icon, the outline thickness bigger on every side
+    local outlineSize = db.raidIconSize + 2 * db.raidIconOutlineSize
+    for _, copy in ipairs(f.raidOutline) do
+        copy:SetSize(outlineSize, outlineSize)
+        copy:ClearAllPoints()
+        copy:SetPoint("CENTER", f.raidIcon, "CENTER")
+    end
 
     f.power:ClearAllPoints()
     f.power:SetPoint("TOPLEFT", f.health, "BOTTOMLEFT", 0, -1)
@@ -1155,6 +1178,17 @@ local function CreateUnitFrame(unit)
     f.raidIcon.sheet = f.raidIcon:SetTexture(RAID_ICONS) ~= false
     f.raidIcon:SetDrawLayer("OVERLAY", 7) -- over the bar texts' layer
     f.raidIcon:Hide()
+    -- The outline behind it (see ShowRaidIcon): a normal copy for the shape, and a second
+    -- one drawn additively on top of it so a light colour (white) comes out bright.
+    f.raidOutline = {}
+    for i, blend in ipairs({ "BLEND", "ADD" }) do
+        local copy = f.healthLeft:GetParent():CreateTexture(nil, "OVERLAY")
+        copy.sheet = copy:SetTexture(RAID_ICONS) ~= false
+        copy:SetDrawLayer("OVERLAY", 4 + i) -- under the icon (7)
+        copy:SetBlendMode(blend)
+        copy:Hide()
+        f.raidOutline[i] = copy
+    end
 
     f.power = NewBar(f)
     f.cost = NewOverlay(f.power, true)

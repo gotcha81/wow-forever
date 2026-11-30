@@ -48,6 +48,9 @@ Every frame tab has the same settings, so each frame is set up on its own:
   **Raid target icon offset** (slider or type the number, -20 to 100, default 4) is the gap in pixels
   between the text and the icon; **Raid target icon size** (8 to 40, default 16) sets how big it is.
   Test mode and unlocked frames show a sample icon so you can set it.
+  **Outline**: a coloured edge around the icon's own shape (white by default), so e.g. a green
+  triangle still shows on a green bar. On/off, colour and thickness (1 to 8 pixels, default 2) per frame.
+  It only shows when the unit has an icon.
 - **Health colour**: green, or the class colour for players
 - **Bar style**: Solid (one flat colour, the default), Gradient, Glossy, Striped or Classic (the game's own bar look). Class and power colours work with every style. The textures are drawn by `tools/make_bar_textures.py`.
 - **Incoming heals**: heals on the way show as an extra piece after the health, in the health colour, 50% see-through (adjustable, on/off per frame).
