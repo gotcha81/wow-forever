@@ -1,6 +1,8 @@
 # --- IDE / Python (local only, never commit) ---
 .idea/
 .venv/
+__pycache__/
+*.pyc
 
 # --- Local machine config & secrets (never commit) ---
 # Holds things like the local game install path.
