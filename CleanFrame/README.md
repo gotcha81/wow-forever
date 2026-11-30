@@ -39,8 +39,18 @@ of text, to keep or share. Importing only takes known settings; nothing in the t
 (Up to 0.6.0 this addon was called ClearTargetFrame, with `/ctf`.)
 
 The settings have tabs: **General** (unlock, hide the game's frames, minimap button,
-reset positions) and one tab per frame: Player, Target, Target of target, Focus, Pet.
-Every frame tab has the same settings, so each frame is set up on its own:
+reset positions), **Global**, and one tab per frame: Player, Target, Target of target, Focus, Pet.
+
+**Global** sets everything for all frames at once (all settings below except the position).
+A frame whose value is the same as Global follows it; a frame with its own, different value
+keeps it: it overrides Global. On a frame tab a **gold dot** marks each setting that overrides
+Global. Each frame tab has three buttons:
+
+- **Reset to default values**: back to how CleanFrame first came (its position too).
+- **Copy from global**: every Global setting copied to the frame, so it follows Global again (the position stays).
+- **Undo**: takes back the last change on that tab, one step (also a reset or copy). The Global tab has Undo too.
+
+Every frame tab and the Global tab have the same settings, so each frame can be set up on its own:
 
 - **Show** the frame or not
 - **Health / power text**: a text on the left and one on the right of each bar, each

@@ -175,6 +175,7 @@ function P:Import(text)
     end
     local hideBefore = ns.db.hideBlizzard
     Merge(ns.db, ns.defaults, data)
+    ns.Global:ClearUndo() -- the old undo steps belong to the settings that were replaced
     ns.Frames:Refresh()
     ns.MinimapButton:Apply()
     ns.Options:Reload()

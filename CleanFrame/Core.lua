@@ -230,6 +230,14 @@ ns.defaults = {
     errorLog = {},
 }
 
+-- The Global tab's values (see Global.lua): the same settings as a frame, without a
+-- position. A frame with the same value as Global follows it; a different value overrides it.
+do
+    local g = FrameDefaults("CENTER", 0, 0, 1, false)
+    g.point = nil
+    ns.defaults.global = g
+end
+
 local function ApplyDefaults(db, defaults)
     for k, v in pairs(defaults) do
         if type(v) == "table" then
@@ -289,8 +297,11 @@ local function OnEvent(self, event, arg1)
         end
         for _, key in ipairs(SHARED) do old[key] = nil end
         old.perFrameDebuffs = true
+        local hadGlobal = type(old.global) == "table" -- Global came in 0.17.0
         ApplyDefaults(CleanFrameDB, ns.defaults)
         ns.db = CleanFrameDB
+        -- first start with Global: settings all frames share become the Global values
+        if not hadGlobal then ns.Global:SeedFromFrames() end
         ns.db.healthText, ns.db.powerText = nil, nil -- 0.1.0 settings, replaced by left/right
         for _, e in ipairs(pendingErrors) do table.insert(ns.db.errorLog, e) end
         wipe(pendingErrors)

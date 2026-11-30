@@ -28,9 +28,26 @@ local BORDER_MODES = {
 }
 
 local widgets = {} -- each has :Load() to show the current value
+local markers = {} -- gold dots on the frame tabs: { tex = texture, unit = unit, paths = { path, ... } }
+local undoButtons = {} -- [scope] = the tab's Undo button (enabled only when there is something to undo)
 
+-- The overrides markers and the Undo buttons show the current state.
+local function RefreshState()
+    for _, m in ipairs(markers) do
+        local differs = false
+        for _, path in ipairs(m.paths) do
+            if ns.Global:Differs(m.unit, path) then differs = true end
+        end
+        m.tex:SetShown(differs)
+    end
+    for scope, b in pairs(undoButtons) do b:SetEnabled(ns.Global:CanUndo(scope)) end
+end
+
+-- After any setting changed: redraw the frames, update the markers and Undo buttons.
+-- Every widget's setter calls this itself (the widgets don't).
 local function Changed()
     ns.Frames:Refresh()
+    RefreshState()
 end
 
 ---------------------------------------------------------------------------------------
@@ -71,9 +88,8 @@ local function Cycle(parent, text, x, y, width, choices, get, set)
     end
     function b:Load() self:SetText(choices[Index()][2]) end
     b:SetScript("OnClick", ns.Safe("option", function(self)
-        set(choices[Index() % #choices + 1][1])
+        set(choices[Index() % #choices + 1][1]) -- (the setter redraws)
         self:Load()
-        Changed()
     end))
     widgets[#widgets + 1] = b
     return b
@@ -133,8 +149,7 @@ local function Slider(parent, text, x, y, min, max, step, get, set, withBox)
         v = math.floor(v / step + 0.5) * step
         Show(v)
         if loading or v == get() then return end
-        set(v)
-        Changed()
+        set(v) -- (the setter redraws)
     end))
     s:SetScript("OnMouseWheel", function(self, delta)
         self:SetValue(math.max(min, math.min(max, self:GetValue() + delta * step)))
@@ -150,16 +165,16 @@ local function Slider(parent, text, x, y, min, max, step, get, set, withBox)
     return s
 end
 
-local function PickColor(c, onChange)
+-- Opens the game's colour picker on colour `c` ({ r, g, b }); every pick (and Cancel,
+-- with the colour from before) calls set({ r, g, b }) with a new table.
+local function PickColor(c, set)
     local before = { r = c.r, g = c.g, b = c.b }
     local function Apply()
         local r, g, b = ColorPickerFrame:GetColorRGB()
-        c.r, c.g, c.b = r, g, b
-        onChange()
+        set({ r = r, g = g, b = b })
     end
     local function Cancel()
-        c.r, c.g, c.b = before.r, before.g, before.b
-        onChange()
+        set({ r = before.r, g = before.g, b = before.b })
     end
     if ColorPickerFrame.SetupColorPickerAndShow then
         ColorPickerFrame:SetupColorPickerAndShow({ r = c.r, g = c.g, b = c.b, hasOpacity = false,
@@ -174,8 +189,9 @@ local function PickColor(c, onChange)
     end
 end
 
--- A colour button. title / tip: its tooltip (default: the custom border colour's).
-local function Swatch(parent, x, y, getColor, title, tip)
+-- A colour button. getColor returns the current { r, g, b }; setColor gets the new one
+-- (and redraws). title / tip: its tooltip (default: the custom border colour's).
+local function Swatch(parent, x, y, getColor, setColor, title, tip)
     local b = CreateFrame("Button", nil, parent, "BackdropTemplate")
     b:SetSize(22, 22)
     b:SetPoint("TOPLEFT", x, y)
@@ -186,7 +202,7 @@ local function Swatch(parent, x, y, getColor, title, tip)
         self:SetBackdropColor(c.r, c.g, c.b, 1)
     end
     b:SetScript("OnClick", ns.Safe("colour", function(self)
-        PickColor(getColor(), function() self:Load(); Changed() end)
+        PickColor(getColor(), function(c) setColor(c); self:Load() end)
     end))
     b:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -375,14 +391,15 @@ function O:Create()
         O.selected = n
     end
 
-    -- The tab list: "General", a gold line, a "Frames" heading, then one tab per frame.
-    local TAB_NAMES = { "General" }
+    -- The tab list: "General", "Global", a gold line, a "Frames" heading, then one tab per
+    -- frame. The pages are made below in the same order.
+    local TAB_NAMES = { "General", "Global" }
     for _, unit in ipairs(ns.Frames.UNITS) do
         TAB_NAMES[#TAB_NAMES + 1] = unit == "targettarget" and "Target of target" or ns.Frames.LABELS[unit]
     end
     local ty = -10
     for i, name in ipairs(TAB_NAMES) do
-        if i == 2 then
+        if i == 3 then
             ty = ty - 6
             GoldLine(nav, ty, 10)
             ty = ty - 8
@@ -438,7 +455,11 @@ function O:Create()
     y = y - 40
     c:SetHeight(-y + 20)
 
-    -- One tab per frame, every frame with the same settings.
+    -- The Global tab and one tab per frame are built by the same function, so they have
+    -- the same settings. scope = "global" or a unit. Every setting is read and written
+    -- through ns.Global (see Global.lua): on the Global tab a change also goes to every
+    -- frame that follows Global; on a frame tab a gold dot marks each setting that differs
+    -- from Global (overrides it).
     local SIZES = {
         { "Width", "width", 100, 400, 5 },
         { "Name bar height", "nameHeight", 8, 24, 1 },
@@ -447,122 +468,190 @@ function O:Create()
         { "Border size", "borderSize", 1, 6, 1 },
         { "Scale", "scale", 0.5, 2, 0.05 },
     }
-    for _, unit in ipairs(ns.Frames.UNITS) do
-        local fs = db.frames[unit]
-        c = NewPage()
-        y = -8
-        Check(c, "Show this frame", 12, y, function() return fs.shown end,
-            function(v) fs.shown = v; Changed() end)
-        y = y - 28
-        if ns.Frames.PVP_UNITS[unit] then
-            Check(c, "Show the faction crest before the level while PvP flagged", 12, y,
-                function() return fs.pvpIcon end, function(v) fs.pvpIcon = v; Changed() end)
+    local G = ns.Global
+
+    -- A small button on a page; onClick runs, then everything redraws.
+    local function PageButton(page, text, x, y, width, tip, onClick)
+        local b = CreateFrame("Button", nil, page, "UIPanelButtonTemplate")
+        b:SetSize(width, 22)
+        b:SetPoint("TOPLEFT", x, y)
+        b:SetText(text)
+        b:SetScript("OnClick", ns.Safe("option", function()
+            onClick()
+            for _, w in ipairs(widgets) do w:Load() end
+            Changed()
+        end))
+        b:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:SetText(text)
+            GameTooltip:AddLine(tip, 0.8, 0.8, 0.8, true)
+            GameTooltip:Show()
+        end)
+        b:SetScript("OnLeave", GameTooltip_Hide)
+        return b
+    end
+
+    local function BuildSettingsPage(scope)
+        local isGlobal = scope == "global"
+        local page = NewPage()
+        local y = -8
+
+        -- getter and setter for one setting (path = list of keys) on this tab
+        local function Get(path) return function() return G:Value(scope, path) end end
+        local function Set(path) return function(v) G:Set(scope, path, v); Changed() end end
+        -- the gold "overrides Global" dot in front of a row (frame tabs only)
+        local function Mark(rowY, ...)
+            if isGlobal then return end
+            local dot = page:CreateTexture(nil, "OVERLAY")
+            dot:SetSize(6, 6)
+            dot:SetPoint("TOPLEFT", 4, rowY - 9)
+            dot:SetColorTexture(DJ.border[1], DJ.border[2], DJ.border[3], 1)
+            dot:Hide()
+            markers[#markers + 1] = { tex = dot, unit = scope, paths = { ... } }
+        end
+        local function CheckRow(text, x, path)
+            Check(page, text, x, y, Get(path), Set(path))
+            Mark(y, path)
             y = y - 28
+        end
+        local function CycleRow(text, width, choices, path)
+            Cycle(page, text, 16, y, width, choices, Get(path), Set(path))
+            Mark(y, path)
+            y = y - 28
+        end
+        local function SliderRow(text, min, max, step, path, withBox)
+            Slider(page, text, 16, y, min, max, step, Get(path), Set(path), withBox)
+            Mark(y, path)
+            y = y - 28
+        end
+
+        -- top: what this tab is, and its buttons
+        if isGlobal then
+            Label(page, "Settings for all frames at once.", 12, y, "GameFontNormal")
+            y = y - 18
+            Label(page, "A frame whose value is the same as here follows these settings; a frame with its own,\n" ..
+                "different value keeps it (marked with a gold dot on that frame's tab).", 12, y, "GameFontDisableSmall")
+            y = y - 30
+        else
+            Label(page, "A gold dot marks a setting that differs from the Global tab (it overrides it).",
+                12, y, "GameFontDisableSmall")
+            y = y - 20
+            PageButton(page, "Reset to default values", 12, y, 170,
+                "Puts this frame back to how CleanFrame first came, its position too.",
+                function() G:Reset(scope) end)
+            PageButton(page, "Copy from global", 188, y, 130,
+                "Copies every Global setting to this frame, so it follows Global again. The position stays.",
+                function() G:CopyFromGlobal(scope) end)
+        end
+        undoButtons[scope] = PageButton(page, "Undo", isGlobal and 12 or 324, y, 80,
+            "Takes back the last change made on this tab (one step).",
+            function() G:Undo(scope) end)
+        y = y - 36
+
+        CheckRow(isGlobal and "Show the frames" or "Show this frame", 12, { "shown" })
+        if isGlobal or ns.Frames.PVP_UNITS[scope] then
+            CheckRow("Show the faction crest before the level while PvP flagged" ..
+                (isGlobal and " (not on the pet frame)" or ""), 12, { "pvpIcon" })
         end
         y = y - 8
 
-        Label(c, "Bars", 12, y, "GameFontNormal")
+        Label(page, "Bars", 12, y, "GameFontNormal")
         y = y - 24
         for _, t in ipairs({
             { "Health text, left", "healthLeft" }, { "Health text, right", "healthRight" },
             { "Power text, left", "powerLeft" }, { "Power text, right", "powerRight" },
         }) do
-            local key = t[2]
-            Cycle(c, t[1], 16, y, 220, TEXT_CHOICES, function() return fs[key] end, function(v) fs[key] = v end)
-            y = y - 28
+            CycleRow(t[1], 220, TEXT_CHOICES, { t[2] })
         end
         -- Raid target icon: after the left health text; the offset (slider or typed number)
         -- is the gap in pixels between that text and the icon.
-        Check(c, "Show the raid target icon after the left health text", 16, y,
-            function() return fs.raidIcon end, function(v) fs.raidIcon = v; Changed() end)
-        y = y - 28
-        Slider(c, "Raid target icon offset", 16, y, -20, 100, 1,
-            function() return fs.raidIconOffset end, function(v) fs.raidIconOffset = v end, true)
-        y = y - 28
-        Slider(c, "Raid target icon size", 16, y, 8, 40, 1,
-            function() return fs.raidIconSize end, function(v) fs.raidIconSize = v end, true)
-        y = y - 28
+        CheckRow("Show the raid target icon after the left health text", 16, { "raidIcon" })
+        SliderRow("Raid target icon offset", -20, 100, 1, { "raidIconOffset" }, true)
+        SliderRow("Raid target icon size", 8, 40, 1, { "raidIconSize" }, true)
         -- Outline around the icon (its own colour, white by default) for contrast on any bar.
-        Check(c, "Outline around the raid target icon", 16, y,
-            function() return fs.raidIconOutline end, function(v) fs.raidIconOutline = v; Changed() end)
-        Swatch(c, 16 + 290, y, function() return fs.raidIconOutlineColor end,
+        Swatch(page, 16 + 290, y, Get({ "raidIconOutlineColor" }), Set({ "raidIconOutlineColor" }),
             "Raid target icon outline colour", "The colour of the outline around the raid target icon.")
+        Check(page, "Outline around the raid target icon", 16, y, Get({ "raidIconOutline" }), Set({ "raidIconOutline" }))
+        Mark(y, { "raidIconOutline" }, { "raidIconOutlineColor" })
         y = y - 28
-        Slider(c, "Outline thickness", 16, y, 1, 8, 1,
-            function() return fs.raidIconOutlineSize end, function(v) fs.raidIconOutlineSize = v end, true)
-        y = y - 28
-        Cycle(c, "Health colour", 16, y, 220, HEALTH_COLORS,
-            function() return fs.healthColor end, function(v) fs.healthColor = v end)
-        y = y - 28
-        Cycle(c, "Bar style", 16, y, 220, BAR_STYLES,
-            function() return fs.barStyle end, function(v) fs.barStyle = v end)
-        y = y - 36
+        SliderRow("Outline thickness", 1, 8, 1, { "raidIconOutlineSize" }, true)
+        CycleRow("Health colour", 220, HEALTH_COLORS, { "healthColor" })
+        CycleRow("Bar style", 220, BAR_STYLES, { "barStyle" })
+        y = y - 8
 
         -- What is about to change: heals on the way, and the cost of the spell being cast.
-        Label(c, "Incoming heals and spell cost", 12, y, "GameFontNormal")
+        Label(page, "Incoming heals and spell cost", 12, y, "GameFontNormal")
         y = y - 24
-        Check(c, "Show incoming heals on the health bar", 16, y, function() return fs.healPrediction end,
-            function(v) fs.healPrediction = v; Changed() end)
-        y = y - 28
-        Slider(c, "Heal transparency %", 16, y, 0, 100, 5,
-            function() return fs.healTransparency end, function(v) fs.healTransparency = v end)
-        y = y - 28
-        Check(c, "Show the cost of the spell you're casting on the power bar", 16, y,
-            function() return fs.powerCost end, function(v) fs.powerCost = v; Changed() end)
-        y = y - 28
-        Slider(c, "Cost transparency %", 16, y, 0, 100, 5,
-            function() return fs.costTransparency end, function(v) fs.costTransparency = v end)
-        y = y - 36
+        CheckRow("Show incoming heals on the health bar", 16, { "healPrediction" })
+        SliderRow("Heal transparency %", 0, 100, 5, { "healTransparency" })
+        CheckRow("Show the cost of the spell you're casting on the power bar", 16, { "powerCost" })
+        SliderRow("Cost transparency %", 0, 100, 5, { "costTransparency" })
+        y = y - 8
 
-        Label(c, "Size", 12, y, "GameFontNormal")
+        Label(page, "Size", 12, y, "GameFontNormal")
         y = y - 24
         for _, s in ipairs(SIZES) do
-            local key = s[2]
-            Slider(c, s[1], 16, y, s[3], s[4], s[5], function() return fs[key] end, function(v) fs[key] = v end)
-            y = y - 28
+            SliderRow(s[1], s[3], s[4], s[5], { s[2] })
         end
         y = y - 8
 
-        -- Position: offset of the frame's centre from the screen centre. Slider or
-        -- type the number (both work); dragging the frame updates them too.
-        Label(c, "Position (offset from the screen centre)", 12, y, "GameFontNormal")
-        y = y - 24
-        for i, axis in ipairs({ { "X offset", 3, 2000 }, { "Y offset", 4, 1500 } }) do
-            local index, range = axis[2], axis[3]
-            Slider(c, axis[1], 16, y, -range, range, 1,
-                function() return fs.point[index] end,
-                function(v)
-                    if fs.point[1] ~= "CENTER" then return end -- converted on the next layout
-                    fs.point[index] = v
-                end, true)
-            y = y - 28
+        -- Position (frame tabs only: one position for all frames would stack them): offset of
+        -- the frame's centre from the screen centre. Slider or type the number; dragging the
+        -- frame updates them too.
+        if not isGlobal then
+            local fs = db.frames[scope]
+            Label(page, "Position (offset from the screen centre)", 12, y, "GameFontNormal")
+            y = y - 24
+            for _, axis in ipairs({ { "X offset", 3, 2000 }, { "Y offset", 4, 1500 } }) do
+                local index, range = axis[2], axis[3]
+                Slider(page, axis[1], 16, y, -range, range, 1,
+                    function() return fs.point[index] end,
+                    function(v)
+                        if fs.point[1] ~= "CENTER" then return end -- converted on the next layout
+                        G:Set(scope, { "point", index }, v)
+                        Changed()
+                    end, true)
+                y = y - 28
+            end
+            y = y - 8
         end
-        y = y - 8
 
-        Label(c, "Border", 12, y, "GameFontNormal")
+        Label(page, "Border", 12, y, "GameFontNormal")
         y = y - 24
-        Cycle(c, "Border colour", 16, y, 160, BORDER_MODES,
-            function() return fs.border end, function(v) fs.border = v end)
-        Swatch(c, 16 + 130 + 170, y, function() return fs.color end)
-        if unit == "player" then
-            Label(c, "(level colour = your class colour)", 16 + 130 + 200, y - 4, "GameFontDisableSmall")
+        Cycle(page, "Border colour", 16, y, 160, BORDER_MODES, Get({ "border" }), Set({ "border" }))
+        Swatch(page, 16 + 130 + 170, y, Get({ "color" }), Set({ "color" }))
+        Mark(y, { "border" }, { "color" })
+        if scope == "player" or isGlobal then
+            Label(page, "(level colour = your class colour on the player frame)", 16 + 130 + 200, y - 4,
+                "GameFontDisableSmall")
         end
         y = y - 36
 
-        if unit == "player" then
+        -- In combat / resting: player frame only (not part of Global). Undo on the player tab
+        -- covers these too.
+        if scope == "player" then
             local st = db.status
-            Label(c, "In combat and resting", 12, y, "GameFontNormal")
+            local function StatusSet(key)
+                return function(v)
+                    G:BeforeChange("player", "status." .. key)
+                    st[key] = v
+                    Changed()
+                end
+            end
+            Label(page, "In combat and resting", 12, y, "GameFontNormal")
             y = y - 24
-            Check(c, "Icon on the name bar (swords in combat, Zzz while resting)", 16, y,
-                function() return st.icons end, function(v) st.icons = v; Changed() end)
+            Check(page, "Icon on the name bar (swords in combat, Zzz while resting)", 16, y,
+                function() return st.icons end, StatusSet("icons"))
             y = y - 28
-            Check(c, "Border colour while in combat / resting", 16, y,
-                function() return st.border end, function(v) st.border = v; Changed() end)
+            Check(page, "Border colour while in combat / resting", 16, y,
+                function() return st.border end, StatusSet("border"))
             y = y - 28
-            Label(c, "In combat", 40, y - 4)
-            Swatch(c, 120, y, function() return st.combatColor end)
-            Label(c, "Resting", 170, y - 4)
-            Swatch(c, 230, y, function() return st.restColor end)
+            Label(page, "In combat", 40, y - 4)
+            Swatch(page, 120, y, function() return st.combatColor end, StatusSet("combatColor"),
+                "In combat colour", "The border colour while you are in combat.")
+            Label(page, "Resting", 170, y - 4)
+            Swatch(page, 230, y, function() return st.restColor end, StatusSet("restColor"),
+                "Resting colour", "The border colour while you are resting.")
             y = y - 36
         end
 
@@ -572,40 +661,29 @@ function O:Create()
             { "buffs", "Buffs", "Show buffs (all of them, on friendly and enemy units)" },
         }
         for _, info in ipairs(AURAS) do
-            local d = fs[info[1]]
-            local word = info[2]
-            Label(c, word, 12, y, "GameFontNormal")
+            local kind, word = info[1], info[2]
+            Label(page, word, 12, y, "GameFontNormal")
             y = y - 24
-            Check(c, info[3], 16, y, function() return d.shown end,
-                function(v) d.shown = v; Changed() end)
-            y = y - 28
-            Cycle(c, "Position", 16, y, 160, AURA_SIDES,
-                function() return d.position end, function(v) d.position = v end)
-            y = y - 28
-            if info[1] == "debuffs" then
-                Cycle(c, "On friendly units", 16, y, 160, FRIENDLY_DEBUFFS,
-                    function() return d.friendly end, function(v) d.friendly = v end)
-                y = y - 28
-                Cycle(c, "On enemy units", 16, y, 160, ENEMY_DEBUFFS,
-                    function() return d.enemy end, function(v) d.enemy = v end)
-                y = y - 28
+            CheckRow(info[3], 16, { kind, "shown" })
+            CycleRow("Position", 160, AURA_SIDES, { kind, "position" })
+            if kind == "debuffs" then
+                CycleRow("On friendly units", 160, FRIENDLY_DEBUFFS, { kind, "friendly" })
+                CycleRow("On enemy units", 160, ENEMY_DEBUFFS, { kind, "enemy" })
             end
-            for _, s in ipairs({
-                { word .. " shown", "max", 1, 40, 1 },
-                { word:sub(1, -2) .. " size", "size", 12, 40, 1 },
-                { word .. " per row", "perRow", 2, 20, 1 },
-            }) do
-                local key = s[2]
-                Slider(c, s[1], 16, y, s[3], s[4], s[5], function() return d[key] end, function(v) d[key] = v end)
-                y = y - 28
-            end
+            SliderRow(word .. " shown", 1, 40, 1, { kind, "max" })
+            SliderRow(word:sub(1, -2) .. " size", 12, 40, 1, { kind, "size" })
+            SliderRow(word .. " per row", 2, 20, 1, { kind, "perRow" })
             y = y - 8
         end
-        c:SetHeight(-y + 20)
+        page:SetHeight(-y + 20)
     end
+
+    BuildSettingsPage("global")
+    for _, unit in ipairs(ns.Frames.UNITS) do BuildSettingsPage(unit) end
 
     panel:SetScript("OnShow", ns.Safe("options", function()
         for _, w in ipairs(widgets) do w:Load() end
+        RefreshState()
         Select(O.selected or 1)
     end))
     -- Leaving the settings ends test mode, so the sample frames don't stay up.
@@ -620,6 +698,7 @@ end
 function O:Reload()
     if self.panel and self.panel:IsVisible() then
         for _, w in ipairs(widgets) do w:Load() end
+        RefreshState()
     end
 end
 
