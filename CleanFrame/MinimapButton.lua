@@ -15,7 +15,8 @@ end
 
 function B:Create()
     local db = ns.db.minimap
-    local b = CreateFrame("Button", "CleanFrameMinimapButton", Minimap)
+    -- Global name "CleanFrame": minimap button collectors show the button by this name.
+    local b = CreateFrame("Button", "CleanFrame", Minimap)
     self.button = b
     b:SetSize(31, 31)
     b:SetFrameStrata("MEDIUM")

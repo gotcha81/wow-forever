@@ -22,8 +22,10 @@ your pet. The Pet frame shows it and marks it **Mind controlled**.
 
 ## Settings
 
-Open them with the **minimap button**, `/cfr`, the game's addon menu, or
-Options > AddOns > CleanFrame. Right-click the minimap button to unlock or lock the frames.
+CleanFrame has its **own settings window** (Dungeon Journal look: dark brown and gold), with
+the tabs in a list on the left. Open it with the **minimap button**, `/cfr`, the game's addon
+menu, or the button on Options > AddOns > CleanFrame. Drag it to move it (the place is
+remembered); Esc or the X closes it. Right-click the minimap button to unlock or lock the frames.
 
 **Test mode** (General tab, `/cfr test`, or Shift-click the minimap button) shows every
 frame with sample data: a different level colour, Elite/Boss/Mind controlled tag and power

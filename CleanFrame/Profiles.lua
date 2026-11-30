@@ -10,7 +10,7 @@ local P = {}
 ns.Profiles = P
 
 local HEADER = "CleanFrame:1:"
-local SKIP = { errorLog = true, locked = true, perFrameDebuffs = true } -- never exported
+local SKIP = { errorLog = true, locked = true, perFrameDebuffs = true, optionsWindow = true } -- never exported
 
 -- Allowed words for the buff / debuff choices (anything else is ignored).
 local CHOICES = {

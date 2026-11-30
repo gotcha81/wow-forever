@@ -1,6 +1,7 @@
--- CleanFrame: the settings panel (game menu > Options > AddOns > CleanFrame).
--- Built from plain widgets (no drop-down menus), so it works whatever templates
--- the client has.
+-- CleanFrame: the settings window, CleanFrame's own (Dungeon Journal look), opened with
+-- /cfr, the minimap button, the game's addon menu, or the button on CleanFrame's page in
+-- the game's AddOns settings. Built from plain widgets (no drop-down menus), so it works
+-- whatever templates the client has.
 
 local _, ns = ...
 local O = {}
@@ -199,31 +200,167 @@ local function Swatch(parent, x, y, getColor, title, tip)
 end
 
 ---------------------------------------------------------------------------------------
--- The panel
+-- The settings window: CleanFrame's own window (like Plater's or Gargul's), not a page
+-- in the game's AddOns settings. Dungeon Journal look: dark brown with a gold border
+-- and gold headings. A list of tabs on the left (General, then one per frame), the
+-- chosen tab's settings on the right in a scroll area. Movable (drag it; the place is
+-- remembered), Esc or the X closes it. The game's AddOns settings keep a small page
+-- with a button that opens this window.
 ---------------------------------------------------------------------------------------
 
+local WIN_W, WIN_H = 840, 620
+local NAV_W = 160     -- the tab list on the left
+local PAGE_W = 620    -- the settings pages on the right
+
+-- Colours of the Dungeon Journal look (the same ones QuestJournal uses).
+local DJ = {
+    bg     = { 0.10, 0.07, 0.04, 0.96 }, -- window background: dark brown
+    page   = { 0.16, 0.12, 0.07, 0.90 }, -- behind the settings: warm parchment brown
+    nav    = { 0.07, 0.05, 0.03, 0.90 }, -- behind the tab list: darker
+    border = { 0.85, 0.68, 0.30, 1 },    -- gold edges
+    line   = { 0.85, 0.68, 0.30, 0.45 }, -- thin gold separator lines
+}
+
+-- A plain frame filled with one of the DJ colours, with a gold edge.
+local function Panel(parent, color)
+    local p = CreateFrame("Frame", nil, parent, "BackdropTemplate")
+    p:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8",
+                    edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 14,
+                    insets = { left = 3, right = 3, top = 3, bottom = 3 } })
+    p:SetBackdropColor(color[1], color[2], color[3], color[4])
+    p:SetBackdropBorderColor(DJ.border[1], DJ.border[2], DJ.border[3], DJ.border[4])
+    return p
+end
+
+-- A thin gold line across `parent` at height y (for separating parts).
+local function GoldLine(parent, y, inset)
+    local line = parent:CreateTexture(nil, "ARTWORK")
+    line:SetColorTexture(DJ.line[1], DJ.line[2], DJ.line[3], DJ.line[4])
+    line:SetHeight(1)
+    line:SetPoint("TOPLEFT", inset, y)
+    line:SetPoint("TOPRIGHT", -inset, y)
+    return line
+end
+
+-- One tab in the left list: a flat button with gold text; the chosen one is lit and white.
+local function NavButton(parent, text, y, onClick)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetSize(NAV_W - 12, 26)
+    b:SetPoint("TOPLEFT", 6, y)
+    b.bg = b:CreateTexture(nil, "BACKGROUND")
+    b.bg:SetAllPoints()
+    b.bg:SetColorTexture(DJ.border[1], DJ.border[2], DJ.border[3], 0.25)
+    b.bg:Hide()
+    local hl = b:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetAllPoints()
+    hl:SetColorTexture(1, 1, 1, 0.08)
+    b.text = b:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    b.text:SetPoint("LEFT", 10, 0)
+    b.text:SetText(text)
+    b:SetScript("OnClick", onClick)
+    function b:SetChosen(on)
+        self.bg:SetShown(on)
+        self.text:SetFontObject(on and "GameFontHighlight" or "GameFontNormal")
+    end
+    return b
+end
+
+-- The window itself: frame, title bar, close button, tab list and page area.
+-- Returns the window, the tab list frame and the scroll area for the pages.
+local function CreateWindow()
+    local f = CreateFrame("Frame", "CleanFrameOptionsWindow", UIParent, "BackdropTemplate")
+    f:SetSize(WIN_W, WIN_H)
+    f:SetFrameStrata("HIGH")
+    f:SetToplevel(true)
+    f:SetClampedToScreen(true)
+    f:SetBackdrop({ bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
+                    edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 16,
+                    insets = { left = 4, right = 4, top = 4, bottom = 4 } })
+    f:SetBackdropColor(DJ.bg[1], DJ.bg[2], DJ.bg[3], DJ.bg[4])
+    f:SetBackdropBorderColor(DJ.border[1], DJ.border[2], DJ.border[3], DJ.border[4])
+    f:EnableMouse(true)
+    f:SetMovable(true)
+    f:RegisterForDrag("LeftButton")
+    f:SetScript("OnDragStart", f.StartMoving)
+    f:SetScript("OnDragStop", function(frame)
+        frame:StopMovingOrSizing()
+        local point, _, relPoint, x, y = frame:GetPoint()
+        ns.db.optionsWindow.point = { point, relPoint, x, y }
+    end)
+    local p = ns.db.optionsWindow.point
+    f:SetPoint(p[1] or "CENTER", UIParent, p[2] or "CENTER", p[3] or 0, p[4] or 0)
+    f:Hide()
+    tinsert(UISpecialFrames, "CleanFrameOptionsWindow") -- Esc closes it
+
+    -- title bar: the addon's icon, name and version, the close button
+    local icon = f:CreateTexture(nil, "ARTWORK")
+    icon:SetSize(28, 28)
+    icon:SetPoint("TOPLEFT", 14, -10)
+    icon:SetTexture("Interface\\Icons\\Ability_Hunter_MarkedForDeath")
+    icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    local title = f:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    title:SetPoint("LEFT", icon, "RIGHT", 8, 0)
+    title:SetText("CleanFrame")
+    local version = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    version:SetPoint("BOTTOMLEFT", title, "BOTTOMRIGHT", 8, 1)
+    version:SetText("v" .. ns.Version())
+    local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
+    close:SetPoint("TOPRIGHT", -2, -2)
+    GoldLine(f, -46, 10)
+
+    -- left: the tab list; right: the page area with its scroll bar
+    local nav = Panel(f, DJ.nav)
+    nav:SetPoint("TOPLEFT", 10, -54)
+    nav:SetPoint("BOTTOMLEFT", 10, 10)
+    nav:SetWidth(NAV_W)
+    local pageBg = Panel(f, DJ.page)
+    pageBg:SetPoint("TOPLEFT", nav, "TOPRIGHT", 6, 0)
+    pageBg:SetPoint("BOTTOMRIGHT", -10, 10)
+    local scroll = CreateFrame("ScrollFrame", nil, pageBg, "UIPanelScrollFrameTemplate")
+    scroll:SetPoint("TOPLEFT", 6, -8)
+    scroll:SetPoint("BOTTOMRIGHT", -28, 8)
+    return f, nav, scroll
+end
+
+-- The small page in the game's own AddOns settings: a button that opens the window.
+local function CreateGamePage()
+    local page = CreateFrame("Frame")
+    page.name = "CleanFrame"
+    Label(page, "CleanFrame", 12, -12, "GameFontNormalLarge")
+    Label(page, "CleanFrame has its own settings window.", 12, -44)
+    local b = CreateFrame("Button", nil, page, "UIPanelButtonTemplate")
+    b:SetSize(220, 26)
+    b:SetPoint("TOPLEFT", 12, -70)
+    b:SetText("Open CleanFrame settings")
+    b:SetScript("OnClick", ns.Safe("open settings", function()
+        -- close the game's settings first, so the two windows don't overlap
+        if SettingsPanel and SettingsPanel:IsShown() then HideUIPanel(SettingsPanel) end
+        O:Open()
+    end))
+    Label(page, "Also: /cfr, the minimap button, or the game's addon menu.", 12, -106, "GameFontDisableSmall")
+    if Settings and Settings.RegisterCanvasLayoutCategory then
+        local category = Settings.RegisterCanvasLayoutCategory(page, "CleanFrame")
+        Settings.RegisterAddOnCategory(category)
+    elseif InterfaceOptions_AddCategory then
+        InterfaceOptions_AddCategory(page)
+    end
+end
+
 function O:Create()
-    local panel = CreateFrame("Frame")
-    panel.name = "CleanFrame"
+    local panel, nav, scroll = CreateWindow()
     self.panel = panel
-
     local db = ns.db
-    Label(panel, "CleanFrame", 12, -12, "GameFontNormalLarge")
-    Label(panel, "v" .. ns.Version(), 170, -16, "GameFontDisableSmall")
 
-    -- Tabs: General, then one per frame. Each tab is a page in the scroll area.
-    local scroll = CreateFrame("ScrollFrame", nil, panel, "UIPanelScrollFrameTemplate")
-    scroll:SetPoint("TOPLEFT", 4, -70)
-    scroll:SetPoint("BOTTOMRIGHT", -28, 4)
+    -- Each tab is a page inside the scroll area; only the chosen one is shown.
     local holder = CreateFrame("Frame", nil, scroll)
-    holder:SetSize(600, 600)
+    holder:SetSize(PAGE_W, 600)
     scroll:SetScrollChild(holder)
 
     local pages, tabs = {}, {}
     local function NewPage()
         local p = CreateFrame("Frame", nil, holder)
         p:SetPoint("TOPLEFT")
-        p:SetSize(600, 600)
+        p:SetSize(PAGE_W, 600)
         p:Hide()
         pages[#pages + 1] = p
         return p
@@ -233,25 +370,29 @@ function O:Create()
             p:SetShown(i == n)
             if i == n then holder:SetHeight(p:GetHeight()) end
         end
-        for i, t in ipairs(tabs) do
-            if i == n then t:LockHighlight(); t:Disable() else t:UnlockHighlight(); t:Enable() end
-        end
+        for i, t in ipairs(tabs) do t:SetChosen(i == n) end
         scroll:SetVerticalScroll(0)
         O.selected = n
     end
+
+    -- The tab list: "General", a gold line, a "Frames" heading, then one tab per frame.
     local TAB_NAMES = { "General" }
     for _, unit in ipairs(ns.Frames.UNITS) do
         TAB_NAMES[#TAB_NAMES + 1] = unit == "targettarget" and "Target of target" or ns.Frames.LABELS[unit]
     end
-    local tx = 12
+    local ty = -10
     for i, name in ipairs(TAB_NAMES) do
-        local t = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
-        t:SetText(name)
-        t:SetSize(math.max(70, t:GetFontString():GetStringWidth() + 24), 24)
-        t:SetPoint("TOPLEFT", tx, -40)
-        tx = tx + t:GetWidth() + 4
-        t:SetScript("OnClick", function() Select(i) end)
-        tabs[i] = t
+        if i == 2 then
+            ty = ty - 6
+            GoldLine(nav, ty, 10)
+            ty = ty - 8
+            local heading = nav:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+            heading:SetPoint("TOPLEFT", 14, ty)
+            heading:SetText("FRAMES")
+            ty = ty - 16
+        end
+        tabs[i] = NavButton(nav, name, ty, function() Select(i) end)
+        ty = ty - 28
     end
 
     -- General
@@ -472,13 +613,7 @@ function O:Create()
         if ns.Frames.testMode and not InCombatLockdown() then ns.Frames:SetTestMode(false) end
     end))
 
-    if Settings and Settings.RegisterCanvasLayoutCategory then
-        local category = Settings.RegisterCanvasLayoutCategory(panel, "CleanFrame")
-        Settings.RegisterAddOnCategory(category)
-        self.category = category
-    elseif InterfaceOptions_AddCategory then
-        InterfaceOptions_AddCategory(panel)
-    end
+    CreateGamePage()
 end
 
 -- Shows the current values again (after an import or a drag), if the panel is open.
@@ -488,18 +623,17 @@ function O:Reload()
     end
 end
 
+-- Opens CleanFrame's settings window (/cfr, minimap button, addon menu, the button in
+-- the game's AddOns settings). Opening it again while it is open closes it.
+-- Out of combat only, as before: size and position changes wait for combat to end anyway.
 function O:Open()
     if InCombatLockdown() then
         ns.Print("the settings can't be opened in combat.")
         return
     end
     if not self.panel then
-        ns.Print("the settings panel could not be created. Type /cfr errors to see why.")
-    elseif self.category and Settings and Settings.OpenToCategory then
-        local id = self.category.GetID and self.category:GetID() or self.category.ID
-        Settings.OpenToCategory(id)
-    elseif InterfaceOptionsFrame_OpenToCategory then
-        InterfaceOptionsFrame_OpenToCategory(self.panel)
-        InterfaceOptionsFrame_OpenToCategory(self.panel)
+        ns.Print("the settings window could not be created. Type /cfr errors to see why.")
+    else
+        self.panel:SetShown(not self.panel:IsShown())
     end
 end

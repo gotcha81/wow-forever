@@ -212,6 +212,7 @@ ns.defaults = {
     locked       = true,
     hideBlizzard = true,      -- hide the game's own frames (needs /reload)
     minimap      = { shown = true, angle = 200 },
+    optionsWindow = { point = { "CENTER", "CENTER", 0, 0 } }, -- where the settings window was left (not exported)
     -- In combat / resting on your own frame: an icon on the name bar and the border colour.
     status = {
         icons       = true,
