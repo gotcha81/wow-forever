@@ -2,7 +2,7 @@
 ## Title: Crafting Info
 ## Notes: Item tooltips: disenchant results (with the Arcane Salvager), vendor and AH prices, disenchant / vendor / AH advice, reagent prices and crafting cost + profit for your recipes. /cri
 ## Author: gotcha81
-## Version: 0.9.1
+## Version: 0.10.0
 ## IconTexture: Interface\Icons\Trade_BlackSmithing
 ## OptionalDeps: Auctionator, TradeSkillMaster, CraftLib
 ## SavedVariables: CraftingInfoDB

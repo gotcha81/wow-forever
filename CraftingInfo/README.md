@@ -119,8 +119,8 @@ Look up the AH prices of a profession's reagents, whether or not you have that
 profession. Nothing is scanned until you press the button (the automatic scan when the
 AH opens doesn't include these).
 
-- Open it from the **Crafting reagents** tab on the right edge of the Auction House
-  window, the **Scan AH: reagents** button under the profession window's recipe list,
+- Open it from the **Crafting reagents** tab in the Auction House window's tab row
+  (after Buy / Sell / Auctions; the panel opens docked to the AH's right edge), the **Scan AH: reagents** button under the profession window's recipe list,
   or `/cri reagents` anywhere.
 - Pick a profession on the left, tick the reagents to look up, then press
   **Scan AH Enchanting**, **Scan AH Tailoring** and so on. With the AH closed, the list
