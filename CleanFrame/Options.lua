@@ -22,6 +22,13 @@ local AURA_SIDES = {
 }
 local FRIENDLY_DEBUFFS = { { "dispellable", "Dispellable only" }, { "all", "All" } }
 local ENEMY_DEBUFFS = { { "all", "All" }, { "mine", "Only mine" } }
+-- Combo points: which edge of the target frame, and which way the row runs from its start.
+local COMBO_LAYOUTS = {
+    { "bottom-ltr", "Bottom, left to right" }, { "bottom-rtl", "Bottom, right to left" },
+    { "top-ltr", "Top, left to right" },       { "top-rtl", "Top, right to left" },
+    { "left-ttb", "Left, top to bottom" },     { "left-btt", "Left, bottom to top" },
+    { "right-ttb", "Right, top to bottom" },   { "right-btt", "Right, bottom to top" },
+}
 local BORDER_MODES = {
     { "auto", "Level colour" }, -- on the player frame: class colour
     { "custom", "Custom colour" },
@@ -626,6 +633,59 @@ function O:Create()
                 "GameFontDisableSmall")
         end
         y = y - 36
+
+        -- Combo points: target frame only (not part of Global). Undo and Reset on the target
+        -- tab cover these too. On / off is stored per class (see Core.lua).
+        if scope == "target" then
+            local cp = db.comboPoints
+            local function ComboSet(key)
+                return function(v)
+                    G:BeforeChange("target", "combo." .. key)
+                    cp[key] = v
+                    Changed()
+                end
+            end
+            local function ComboGet(key) return function() return cp[key] end end
+            local _, class = UnitClass("player")
+            local className = (class and LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[class]) or class or "?"
+            Label(page, "Combo points", 12, y, "GameFontNormal")
+            y = y - 24
+            Check(page, "Show combo points on the target frame (for your class: " .. className .. ")", 16, y,
+                function() return ns.Frames:ComboEnabled() end,
+                function(v)
+                    if not class then return false end
+                    G:BeforeChange("target", "combo.byClass")
+                    cp.byClass[class] = v
+                    Changed()
+                end)
+            y = y - 22
+            Label(page, "On by default for rogues and druids. Other classes can turn it on, but without combo\n" ..
+                "points the circles stay empty.", 44, y, "GameFontDisableSmall")
+            y = y - 32
+            Cycle(page, "Edge and direction", 16, y, 220, COMBO_LAYOUTS, ComboGet("layout"), ComboSet("layout"))
+            y = y - 28
+            for _, t in ipairs({
+                { "Circle size", "pointSize", 6, 40 }, { "Gap between circles", "spacing", 0, 30 },
+                { "Edge thickness", "edgeThickness", 0, 6 },
+                { "X offset", "offsetX", -200, 200 }, { "Y offset", "offsetY", -200, 200 },
+            }) do
+                Slider(page, t[1], 16, y, t[3], t[4], 1, ComboGet(t[2]), ComboSet(t[2]), true)
+                y = y - 28
+            end
+            Label(page, "(X / Y offset 0 = the circle centres sit on the middle of the border line)", 16, y,
+                "GameFontDisableSmall")
+            y = y - 22
+            Label(page, "Filled", 16, y - 4)
+            Swatch(page, 70, y, ComboGet("fillColor"), ComboSet("fillColor"),
+                "Filled colour", "A combo point you have.")
+            Label(page, "Empty", 110, y - 4)
+            Swatch(page, 160, y, ComboGet("emptyColor"), ComboSet("emptyColor"),
+                "Empty colour", "A combo point you don't have yet.")
+            Label(page, "Edge", 200, y - 4)
+            Swatch(page, 240, y, ComboGet("edgeColor"), ComboSet("edgeColor"),
+                "Edge colour", "The ring around every circle.")
+            y = y - 36
+        end
 
         -- In combat / resting: player frame only (not part of Global). Undo on the player tab
         -- covers these too.

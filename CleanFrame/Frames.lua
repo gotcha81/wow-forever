@@ -6,6 +6,7 @@
 --                (default: percent left, value right; also "remaining" = current only),
 --                with the unit's raid target icon right after the left text
 --   power bar  : mana, rage, energy, ... in its own colour, same text choices
+-- and on the target frame only: your combo points as circles on its edge.
 --
 -- The frames are secure unit buttons, so left-click targets and right-click opens
 -- the unit's menu, also in combat. Sizes and positions can only change out of
@@ -741,6 +742,142 @@ function F:RaidIconReport()
     end
 end
 
+---------------------------------------------------------------------------------------
+-- Combo points (TARGET frame only): a row of circles on one edge of the frame, one per
+-- combo point you can have (5 normally). A point you have is filled red, one you don't
+-- have yet is dark; every circle has a white edge. All colours, the size, the gap, the
+-- edge thickness, which edge and which way the row runs, and an X / Y offset are
+-- settings (ns.db.comboPoints, Target tab).
+--
+-- Placement: by default (offset 0 / 0) each circle's centre sits on the middle of the
+-- frame's border line, so half the circle is inside the frame and half outside. The row
+-- starts near one corner of the chosen edge ("bottom-ltr": bottom edge, starting at the
+-- left, running right) and the X / Y offset then moves the whole row.
+--
+-- Filling without reading the number: your combo points may be a secret value on Forever
+-- (like health), which can't be compared. So each circle's red fill is a StatusBar running
+-- from i-1 to i, given the combo points as its value: the game clamps it, so circle i is
+-- full when you have i or more points and empty otherwise. No maths on the value at all.
+--
+-- On / off is per class (byClass): on by default for rogues and druids, the classes with
+-- combo points. Any class can turn it on; without combo points the circles stay empty.
+---------------------------------------------------------------------------------------
+
+local CIRCLE = MEDIA .. "Circle"       -- a white disc (tools/make_bar_textures.py), tinted here
+local COMBO_START = 4                  -- pixels from the frame's corner to the first circle
+local COMBO_MAX_FALLBACK = 5           -- circles when the game can't tell how many points you can have
+-- the power type number of combo points (4 on every client that has Enum.PowerType)
+local POWER_COMBO = Enum and Enum.PowerType and Enum.PowerType.ComboPoints or 4
+
+-- Is "Show combo points" on for the class you are playing now?
+function F:ComboEnabled()
+    local _, class = UnitClass("player")
+    return class ~= nil and ns.db.comboPoints.byClass[class] == true
+end
+
+-- Your combo points (a number, or a secret value) and how many you can have (a plain
+-- number: 5 when the game hides it or gives something odd).
+local function ComboValues()
+    local cur, max
+    local ok, v = pcall(UnitPower, "player", POWER_COMBO)
+    if ok then cur = v end
+    local okMax, m = pcall(UnitPowerMax, "player", POWER_COMBO)
+    if okMax then max = m end
+    -- Older clients keep combo points on the target instead of on you.
+    if (cur == nil or (not IsSecret(cur) and cur == 0)) and GetComboPoints then
+        local okOld, old = pcall(GetComboPoints, "player", "target")
+        if okOld and old ~= nil and (IsSecret(old) or old > 0) then cur = old end
+    end
+    if type(max) ~= "number" or IsSecret(max) or max < 1 or max > 10 then max = COMBO_MAX_FALLBACK end
+    return cur or 0, max
+end
+
+-- One circle: the edge (full size, edge colour), the empty slot on top of it, and the red
+-- fill on top of that (a StatusBar, see above). Sizes and colours are set by LayoutCombo.
+local function NewComboSlot(holder)
+    local slot = CreateFrame("Frame", nil, holder)
+    slot.edge = slot:CreateTexture(nil, "BACKGROUND")
+    slot.edge:SetTexture(CIRCLE)
+    slot.edge:SetAllPoints()
+    slot.empty = slot:CreateTexture(nil, "ARTWORK")
+    slot.empty:SetTexture(CIRCLE)
+    slot.empty:SetPoint("CENTER")
+    slot.fill = CreateFrame("StatusBar", nil, slot)
+    slot.fill:SetStatusBarTexture(CIRCLE)
+    slot.fill:SetFrameLevel(slot:GetFrameLevel() + 1)
+    slot.fill:SetPoint("CENTER")
+    return slot
+end
+
+-- Puts every circle in its place and gives it its size and colours, from the settings.
+-- The circles are plain (not secure) frames, so this also works in combat.
+local function LayoutCombo(f)
+    local cp = ns.db.comboPoints
+    local half = ns.db.frames[f.unit].borderSize / 2 -- the middle of the border line
+    local edge, dir = (cp.layout or ""):match("^(%a+)%-(%a+)$")
+    local size = cp.pointSize
+    local inner = math.max(1, size - 2 * cp.edgeThickness) -- the coloured part inside the edge
+    local step = size + cp.spacing
+    for i, slot in ipairs(f.combo.slots) do
+        slot:SetSize(size, size)
+        slot.empty:SetSize(inner, inner)
+        slot.fill:SetSize(inner, inner)
+        slot.edge:SetVertexColor(cp.edgeColor.r, cp.edgeColor.g, cp.edgeColor.b, 1)
+        slot.edge:SetShown(cp.edgeThickness > 0)
+        slot.empty:SetVertexColor(cp.emptyColor.r, cp.emptyColor.g, cp.emptyColor.b, 1)
+        slot.fill:SetStatusBarColor(cp.fillColor.r, cp.fillColor.g, cp.fillColor.b, 1)
+        -- distance of this circle's centre from the starting corner, along the edge
+        local along = COMBO_START + size / 2 + (i - 1) * step
+        local anchor, x, y
+        if edge == "top" then
+            anchor = dir == "rtl" and "TOPRIGHT" or "TOPLEFT"
+            x, y = dir == "rtl" and -along or along, -half
+        elseif edge == "left" then
+            anchor = dir == "btt" and "BOTTOMLEFT" or "TOPLEFT"
+            x, y = half, dir == "btt" and along or -along
+        elseif edge == "right" then
+            anchor = dir == "btt" and "BOTTOMRIGHT" or "TOPRIGHT"
+            x, y = -half, dir == "btt" and along or -along
+        else -- bottom (the default)
+            anchor = dir == "rtl" and "BOTTOMRIGHT" or "BOTTOMLEFT"
+            x, y = dir == "rtl" and -along or along, half
+        end
+        slot:ClearAllPoints()
+        slot:SetPoint("CENTER", f, anchor, x + cp.offsetX, y + cp.offsetY)
+    end
+end
+
+-- Shows `max` circles with the first `cur` of them filled (cur may be a secret value),
+-- or hides them all when the setting is off for your class.
+local function ShowCombo(f, cur, max)
+    local holder = f.combo
+    if not holder then return end
+    if not F:ComboEnabled() then holder:Hide(); return end
+    local created = false
+    for i = #holder.slots + 1, max do
+        holder.slots[i] = NewComboSlot(holder)
+        created = true
+    end
+    if created then LayoutCombo(f) end
+    for i, slot in ipairs(holder.slots) do
+        if i <= max then
+            slot.fill:SetMinMaxValues(i - 1, i)
+            slot.fill:SetValue(cur) -- clamped by the game: full when cur >= i, empty otherwise
+            slot:Show()
+        else
+            slot:Hide()
+        end
+    end
+    holder:Show()
+end
+
+-- Redraws only the combo points (your power changed). Not in test mode: that has its own.
+function F:UpdateCombo()
+    local f = frames.target
+    if not f or self.testMode or not UnitExists("target") then return end
+    ShowCombo(f, ComboValues())
+end
+
 local function ShowPlaceholder(f)
     -- Unlocked and nothing to show: a sample so the frame can be placed.
     local s = ns.db.frames[f.unit]
@@ -762,6 +899,7 @@ local function ShowPlaceholder(f)
     elseif f.unit == "player" then r, g, b = ClassColor("player") end
     f.border:SetBackdropBorderColor(r, g, b, 1)
     F:UpdateAuras(f, true) -- sample icons show where the buffs and debuffs will be
+    if f.combo then ShowCombo(f, 3, COMBO_MAX_FALLBACK) end -- sample: 3 of 5, so they can be placed
 end
 
 ---------------------------------------------------------------------------------------
@@ -831,6 +969,8 @@ local function ShowTest(f)
     f.border:SetBackdropBorderColor(r, g, b, 1)
     if f.unit == "player" then ShowPlayerState(f, "resting") end -- sample: resting
     F:UpdateAuras(f, true)
+    -- sample combo points: counting up 0, 1, ... 5, then again (one step every 1.5 s)
+    if f.combo then ShowCombo(f, math.floor(GetTime() / 1.5) % (COMBO_MAX_FALLBACK + 1), COMBO_MAX_FALLBACK) end
 end
 
 function F:SetTestMode(on)
@@ -904,6 +1044,7 @@ function F:Draw(f)
 
     f.border:SetBackdropBorderColor(BorderColor(unit, db))
     if unit == "player" then ShowPlayerState(f, PlayerState()) end
+    if f.combo then ShowCombo(f, ComboValues()) end
     self:UpdateAuras(f)
 end
 
@@ -1001,6 +1142,8 @@ local function ApplyLayout(f)
     f.powerRight:SetFont(STANDARD_TEXT_FONT, pwFont, "OUTLINE")
     f.powerLeft:SetShown(db.powerHeight >= 8)  -- too thin for text below that
     f.powerRight:SetShown(db.powerHeight >= 8)
+    -- combo points (target frame): their place depends on the border size too
+    if f.combo then LayoutCombo(f) end
     -- buff and debuff boxes: placed by UpdateAuras (their place depends on how
     -- many icons show), which runs on the redraw right after this
 end
@@ -1207,6 +1350,16 @@ local function CreateUnitFrame(unit)
         f.auras[kind] = box
     end
 
+    -- combo points (target only): circles drawn over everything else of the frame; the
+    -- circles themselves are made the first time they show (ShowCombo)
+    if unit == "target" then
+        f.combo = CreateFrame("Frame", nil, f)
+        f.combo:SetAllPoints()
+        f.combo:SetFrameLevel(f:GetFrameLevel() + 10)
+        f.combo.slots = {}
+        f.combo:Hide()
+    end
+
     frames[unit] = f
     return f
 end
@@ -1233,7 +1386,8 @@ end
 local UNIT_EVENTS = { "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_POWER_UPDATE", "UNIT_POWER_FREQUENT",
                       "UNIT_MAXPOWER", "UNIT_DISPLAYPOWER", "UNIT_NAME_UPDATE", "UNIT_LEVEL",
                       "UNIT_CLASSIFICATION_CHANGED", "UNIT_CONNECTION", "UNIT_FACTION", "UNIT_TARGET", "UNIT_PET", "UNIT_AURA",
-                      "UNIT_HEAL_PREDICTION" }
+                      "UNIT_HEAL_PREDICTION",
+                      "UNIT_COMBO_POINTS" } -- (older clients only; registering it is pcall'd)
 local CAST_EVENTS = { "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_STOP", "UNIT_SPELLCAST_FAILED",
                       "UNIT_SPELLCAST_INTERRUPTED", "UNIT_SPELLCAST_SUCCEEDED" }
 
@@ -1280,6 +1434,12 @@ local function OnEvent(_, event, unit, castGUID, spellID)
         F:DrawAll() -- the level colours depend on your level
     elseif event == "RAID_TARGET_UPDATE" then
         F:DrawAll() -- a raid target icon was put on or taken off someone (any unit)
+    elseif event == "UNIT_COMBO_POINTS" then
+        F:UpdateCombo()
+    elseif unit == "player" and (event == "UNIT_POWER_UPDATE" or event == "UNIT_POWER_FREQUENT"
+                                 or event == "UNIT_MAXPOWER") then
+        F:Draw(frames.player)
+        F:UpdateCombo() -- combo points are your own power on this client
     elseif event == "UNIT_PET" then
         if unit == "player" then F:Draw(frames.pet) end -- pet summoned, dismissed or mind control
     elseif event == "UNIT_TARGET" then
@@ -1318,6 +1478,7 @@ function F:Create()
         if frames.targettarget:IsShown() then F:Draw(frames.targettarget) end
         if frames.focus:IsShown() then F:Draw(frames.focus) end
         if frames.pet:IsShown() then F:Draw(frames.pet) end -- catches mind control starting or ending
+        if frames.target:IsShown() then F:UpdateCombo() end -- in case a combo point change sent no event
     end)
     ev:SetScript("OnUpdate", Tick)
 

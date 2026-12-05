@@ -220,6 +220,26 @@ ns.defaults = {
         combatColor = { r = 1, g = 0.1, b = 0.1 },
         restColor   = { r = 1, g = 0.82, b = 0 },
     },
+    -- Combo points: circles on the edge of the TARGET frame only (Target tab; not part of
+    -- Global). See "Combo points" in Frames.lua for how they are placed and filled.
+    comboPoints = {
+        -- On / off per class (the settings are account wide, a rogue and a mage share
+        -- them). On by default for the classes that have combo points.
+        byClass = { WARRIOR = false, PALADIN = false, HUNTER = false, ROGUE = true, PRIEST = false,
+                    SHAMAN = false, MAGE = false, WARLOCK = false, DRUID = true, DEATHKNIGHT = false,
+                    MONK = false, DEMONHUNTER = false, EVOKER = false },
+        -- Which edge of the frame, and which way the row runs from where it starts:
+        -- bottom-ltr (default), bottom-rtl, top-ltr, top-rtl, left-ttb, left-btt, right-ttb, right-btt.
+        layout        = "bottom-ltr",
+        pointSize     = 14,  -- circle width and height in pixels (white edge included)
+        spacing       = 3,   -- pixels between two circles
+        edgeThickness = 2,   -- the white edge, in pixels (0 = no edge)
+        offsetX       = 0,   -- moves the whole row; 0 / 0 = circle centres on the middle of the border line
+        offsetY       = 0,
+        fillColor  = { r = 0.9, g = 0.05, b = 0.05 }, -- a combo point you have
+        emptyColor = { r = 0.15, g = 0.15, b = 0.15 }, -- a slot you don't have yet
+        edgeColor  = { r = 1, g = 1, b = 1 },
+    },
     frames = {     -- every frame has all its own settings (one settings tab each)
         player       = FrameDefaults("TOPLEFT", 20, -20, 1, false),
         target       = FrameDefaults("TOPLEFT", 260, -20, 1, true),

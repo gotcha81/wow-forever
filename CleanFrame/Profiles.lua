@@ -1,7 +1,7 @@
 -- CleanFrame: import and export of all settings as one line of text.
 --
 -- Export: every setting (frames, texts, sizes, positions, borders, buffs, debuffs,
--- minimap button) as "CleanFrame:1:{...}". Import: the text is read by a small
+-- combo points, minimap button) as "CleanFrame:1:{...}". Import: the text is read by a small
 -- parser here (never run as code), and only known settings of the right type are
 -- taken over; anything else in the text is ignored.
 
@@ -17,6 +17,9 @@ local CHOICES = {
     position = { under = true, above = true, left = true, right = true },
     friendly = { dispellable = true, all = true },
     enemy    = { all = true, mine = true },
+    -- combo points: edge of the target frame + the way the row runs
+    layout   = { ["bottom-ltr"] = true, ["bottom-rtl"] = true, ["top-ltr"] = true, ["top-rtl"] = true,
+                 ["left-ttb"] = true, ["left-btt"] = true, ["right-ttb"] = true, ["right-btt"] = true },
 }
 
 local ANCHORS = { TOPLEFT = true, TOP = true, TOPRIGHT = true, LEFT = true, CENTER = true, RIGHT = true,
@@ -26,7 +29,9 @@ local ANCHORS = { TOPLEFT = true, TOP = true, TOPRIGHT = true, LEFT = true, CENT
 local LIMITS = {
     width = { 100, 400 }, nameHeight = { 8, 24 }, healthHeight = { 8, 60 }, powerHeight = { 3, 40 },
     borderSize = { 1, 6 }, scale = { 0.5, 2 }, max = { 1, 40 }, size = { 12, 40 }, perRow = { 2, 20 },
-    angle = { 0, 360 }, raidIconOffset = { -20, 100 }, raidIconSize = { 8, 40 }, raidIconOutlineSize = { 1, 8 }, healTransparency = { 0, 100 }, costTransparency = { 0, 100 }, r = { 0, 1 }, g = { 0, 1 }, b = { 0, 1 },
+    angle = { 0, 360 }, raidIconOffset = { -20, 100 }, raidIconSize = { 8, 40 }, raidIconOutlineSize = { 1, 8 }, healTransparency = { 0, 100 }, costTransparency = { 0, 100 },
+    pointSize = { 6, 40 }, spacing = { 0, 30 }, edgeThickness = { 0, 6 }, offsetX = { -200, 200 }, offsetY = { -200, 200 },
+    r = { 0, 1 }, g = { 0, 1 }, b = { 0, 1 },
 }
 
 ---------------------------------------------------------------------------------------

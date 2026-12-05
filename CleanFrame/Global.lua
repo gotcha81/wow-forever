@@ -100,14 +100,16 @@ end
 
 local undo = {}  -- [scope] = { data = copy, key = path text, time = GetTime() of the last change }
 
--- Everything a tab's change can touch: a frame tab changes its own frame (and the player
--- tab also the in-combat / resting settings); the Global tab changes Global and every
--- frame that follows it.
+-- Everything a tab's change can touch: a frame tab changes its own frame (the player
+-- tab also the in-combat / resting settings, the target tab also the combo points); the
+-- Global tab changes Global and every frame that follows it.
 local function Snapshot(scope)
     if scope == "global" then
         return { global = Copy(ns.db.global), frames = Copy(ns.db.frames) }
     end
-    return { frame = Copy(ns.db.frames[scope]), status = scope == "player" and Copy(ns.db.status) or nil }
+    return { frame = Copy(ns.db.frames[scope]),
+             status = scope == "player" and Copy(ns.db.status) or nil,
+             combo = scope == "target" and Copy(ns.db.comboPoints) or nil }
 end
 
 -- Call before changing something on a tab. Saves the undo copy, unless this is the same
@@ -147,6 +149,7 @@ function G:Undo(scope)
     else
         Assign(ns.db.frames[scope], d.frame)
         if d.status then Assign(ns.db.status, d.status) end
+        if d.combo then Assign(ns.db.comboPoints, d.combo) end
     end
     return true
 end
@@ -205,11 +208,13 @@ end
 
 -- "Reset to default values": the frame goes back to how CleanFrame first came, with its
 -- own built-in differences (smaller target of target, buffs and debuffs on for target,
--- its default position). The player tab also resets the in-combat / resting settings.
+-- its default position). The player tab also resets the in-combat / resting settings,
+-- the target tab the combo points (on/off per class included).
 function G:Reset(unit)
     self:BeforeChange(unit, nil)
     Assign(ns.db.frames[unit], ns.defaults.frames[unit])
     if unit == "player" then Assign(ns.db.status, ns.defaults.status) end
+    if unit == "target" then Assign(ns.db.comboPoints, ns.defaults.comboPoints) end
 end
 
 -- "Copy from global": every setting the Global tab has is copied to the frame, so the

@@ -5,7 +5,9 @@ artwork is shipped. The textures are white/grey so the game can tint them with
 the bar colour (class colour, power colour, ...).
 
 Usage:  python tools/make_bar_textures.py <AddonFolder>
-Writes BarGradient.tga, BarGlossy.tga and BarStriped.tga to <AddonFolder>/Media/.
+Writes BarGradient.tga, BarGlossy.tga, BarStriped.tga and Circle.tga to <AddonFolder>/Media/.
+Circle.tga is a plain white disc with soft edges, used for the combo points (the game
+tints it: the white edge, the red fill and the dark empty slot are all this one file).
 """
 import os
 import struct
@@ -60,12 +62,33 @@ def striped():
     return rows
 
 
+def circle():
+    # A white disc filling the square, its edge smoothed by supersampling (4 x 4 samples
+    # per pixel), transparent outside. White so the game can tint it any colour.
+    ss = 4
+    rows = []
+    for y in range(H):
+        row = []
+        for x in range(W):
+            hits = 0
+            for sy in range(ss):
+                for sx in range(ss):
+                    dx = (x + (sx + 0.5) / ss) / W - 0.5
+                    dy = (y + (sy + 0.5) / ss) / H - 0.5
+                    if dx * dx + dy * dy <= 0.25:
+                        hits += 1
+            row.append((255, 255, 255, int(round(255 * hits / (ss * ss)))))
+        rows.append(row)
+    return rows
+
+
 def main():
     if len(sys.argv) != 2:
         sys.exit("usage: python tools/make_bar_textures.py <AddonFolder>")
     media = os.path.join(sys.argv[1], "Media")
     os.makedirs(media, exist_ok=True)
-    for name, fn in (("BarGradient", gradient), ("BarGlossy", glossy), ("BarStriped", striped)):
+    for name, fn in (("BarGradient", gradient), ("BarGlossy", glossy), ("BarStriped", striped),
+                     ("Circle", circle)):
         write_tga(os.path.join(media, name + ".tga"), fn())
         print("wrote", name + ".tga")
 

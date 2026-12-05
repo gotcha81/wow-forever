@@ -68,6 +68,14 @@ Every frame tab and the Global tab have the same settings, so each frame can be 
 - **Incoming heals**: heals on the way show as an extra piece after the health, in the health colour, 50% see-through (adjustable, on/off per frame).
 - **Spell cost**: while you cast, the part of your mana (rage, energy) the spell will use turns 50% see-through on the player power bar (adjustable, on/off). Instant spells have no cast, so nothing shows for them.
 - **In combat / resting** (player frame): crossed swords on the name bar in combat, a Zzz icon while resting, and the border turns red (combat) or yellow (resting). Both on/off, colours adjustable, in the Player tab.
+- **Combo points** (Target tab only): your combo points as a row of circles on the target
+  frame's edge, red when you have the point, dark when you don't, each with a white edge.
+  By default along the bottom edge from left to right, with each circle's centre on the middle
+  of the border line. Settings: edge and direction (bottom, top, left or right edge, either
+  way), circle size, gap, edge thickness, X / Y offset (slider or type the number) and the
+  three colours. On by default for rogues and druids; other classes can turn it on (the circles
+  stay empty without combo points). On/off is remembered per class. Test mode and the unlocked
+  frame show sample points.
 - **Size**: width, name bar, health bar and power bar heights, border size and scale
 - **Position**: X and Y offset from the screen centre, with a slider or by typing the
   number (dragging the unlocked frame updates them too)
