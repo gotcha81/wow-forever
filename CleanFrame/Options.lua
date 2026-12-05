@@ -389,6 +389,9 @@ function O:Create()
         return p
     end
     local function Select(n)
+        -- show current values: the same setting can sit on two tabs (General and Global)
+        for _, w in ipairs(widgets) do w:Load() end
+        RefreshState()
         for i, p in ipairs(pages) do
             p:SetShown(i == n)
             if i == n then holder:SetHeight(p:GetHeight()) end
@@ -633,6 +636,10 @@ function O:Create()
                 "GameFontDisableSmall")
         end
         y = y - 36
+        -- Spiky border on elites (bigger on bosses), in the border colour.
+        CheckRow("Spiky border while the unit is elite (bigger spikes on bosses)", 16, { "eliteSpikes" })
+        SliderRow("Spike size", 2, 12, 1, { "eliteSpikeSize" }, true)
+        y = y - 8
 
         -- Combo points: target frame only (not part of Global). Undo and Reset on the target
         -- tab cover these too. On / off is stored per class (see Core.lua).

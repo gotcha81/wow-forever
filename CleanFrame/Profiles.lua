@@ -30,6 +30,7 @@ local LIMITS = {
     width = { 100, 400 }, nameHeight = { 8, 24 }, healthHeight = { 8, 60 }, powerHeight = { 3, 40 },
     borderSize = { 1, 6 }, scale = { 0.5, 2 }, max = { 1, 40 }, size = { 12, 40 }, perRow = { 2, 20 },
     angle = { 0, 360 }, raidIconOffset = { -20, 100 }, raidIconSize = { 8, 40 }, raidIconOutlineSize = { 1, 8 }, healTransparency = { 0, 100 }, costTransparency = { 0, 100 },
+    eliteSpikeSize = { 2, 12 },
     pointSize = { 6, 40 }, spacing = { 0, 30 }, edgeThickness = { 0, 6 }, offsetX = { -200, 200 }, offsetY = { -200, 200 },
     r = { 0, 1 }, g = { 0, 1 }, b = { 0, 1 },
 }

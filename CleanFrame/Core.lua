@@ -160,7 +160,8 @@ end
 -- Settings (account wide)
 ---------------------------------------------------------------------------------------
 
-local function FrameDefaults(point, x, y, scale, debuffs)
+-- debuffs: buffs and debuffs on by default; spikes: spiky border on elites on by default.
+local function FrameDefaults(point, x, y, scale, debuffs, spikes)
     return {
         shown = true,
         scale = scale,
@@ -203,6 +204,11 @@ local function FrameDefaults(point, x, y, scale, debuffs)
         raidIconOutline      = true,
         raidIconOutlineColor = { r = 1, g = 1, b = 1 },
         raidIconOutlineSize  = 2,
+        -- Spiky border while the unit is elite (rare elite too): small triangles all around
+        -- the frame in the border colour; on a boss they are 1.6 times as big. On by default
+        -- for the target frame only. eliteSpikeSize = how far a spike sticks out, in pixels.
+        eliteSpikes    = spikes and true or false,
+        eliteSpikeSize = 4,
         border = "auto",                     -- "auto" (level colour; class colour on your own frame) or "custom"
         color = { r = 0.6, g = 0.6, b = 0.6 }, -- the custom border colour
     }
@@ -242,7 +248,7 @@ ns.defaults = {
     },
     frames = {     -- every frame has all its own settings (one settings tab each)
         player       = FrameDefaults("TOPLEFT", 20, -20, 1, false),
-        target       = FrameDefaults("TOPLEFT", 260, -20, 1, true),
+        target       = FrameDefaults("TOPLEFT", 260, -20, 1, true, true),
         targettarget = FrameDefaults("TOPLEFT", 480, -40, 0.75, true),
         focus        = FrameDefaults("TOPLEFT", 260, -110, 0.9, false),
         pet          = FrameDefaults("TOPLEFT", 20, -90, 0.8, false), -- also a mind-controlled unit

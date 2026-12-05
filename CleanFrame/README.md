@@ -80,6 +80,11 @@ Every frame tab and the Global tab have the same settings, so each frame can be 
 - **Position**: X and Y offset from the screen centre, with a slider or by typing the
   number (dragging the unlocked frame updates them too)
 - **Border**: level colour (your class colour on the Player frame) or a custom colour
+- **Spiky border on elites**: while the unit is elite (or rare elite), small spikes stick out
+  all around the frame in the border colour; on a boss they are bigger. On by default for the
+  Target frame only; on/off and **Spike size** (2 to 12 pixels, default 4) per frame. Test mode
+  shows an elite (Target) and a boss (Target of target). The spike art is drawn by
+  `tools/make_bar_textures.py`.
 - **Debuffs** and **Buffs**, each in its own box: on or off, position (under, above, left
   or right of the frame; under by default), how many (16 by default), icon size, icons per row.
   On by default for Target and Target of target. When both boxes are on the same side, the

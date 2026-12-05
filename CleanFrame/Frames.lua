@@ -7,6 +7,7 @@
 --                with the unit's raid target icon right after the left text
 --   power bar  : mana, rage, energy, ... in its own colour, same text choices
 -- and on the target frame only: your combo points as circles on its edge.
+-- An elite's frame can get a spiky border (bigger spikes on a boss).
 --
 -- The frames are secure unit buttons, so left-click targets and right-click opens
 -- the unit's menu, also in combat. Sizes and positions can only change out of
@@ -213,17 +214,26 @@ local function Flag(fn, unit)
     return v and true or false
 end
 
--- "Elite" or "Boss" (or nothing).
-local function Classification(unit)
+-- "boss", "elite" (rare elites too) or nil. A boss is a world boss, or an elite whose
+-- level is hidden ("??"). Hidden (secret) answers count as not elite.
+local function EliteKind(unit)
     local c = UnitClassification and UnitClassification(unit)
     local level = UnitLevel(unit)
-    if IsSecretValue(c) then return "" end
+    if IsSecretValue(c) then return nil end
     if IsSecretValue(level) then level = 0 end
     if c == "worldboss" or (level == -1 and (c == "elite" or c == "rareelite")) then
-        return "|cffff3030Boss|r"
+        return "boss"
     elseif c == "elite" or c == "rareelite" then
-        return "|cffffd100Elite|r"
+        return "elite"
     end
+    return nil
+end
+
+-- "Elite" or "Boss" (or nothing), coloured, for the name bar.
+local function Classification(unit)
+    local kind = EliteKind(unit)
+    if kind == "boss" then return "|cffff3030Boss|r" end
+    if kind == "elite" then return "|cffffd100Elite|r" end
     return ""
 end
 
@@ -878,6 +888,88 @@ function F:UpdateCombo()
     ShowCombo(f, ComboValues())
 end
 
+---------------------------------------------------------------------------------------
+-- Spiky border on elites: small triangles sticking out all around the frame while its
+-- unit is elite (rare elite too), in the same colour as the border (so they follow the
+-- level colour). On a boss the spikes are BOSS_SPIKE_SCALE times as big (and so fewer).
+-- Per frame on/off (default: target frame only) and size (how far a spike sticks out).
+--
+-- Every spike is the same white triangle (Media/Spike.tga, pointing up), turned to face
+-- its edge with SetTexCoord. Its base is twice as wide as it is long. Each edge gets as
+-- many whole spikes as fit, centred on that edge; they sit just outside the frame.
+---------------------------------------------------------------------------------------
+
+local SPIKE = MEDIA .. "Spike"
+local BOSS_SPIKE_SCALE = 1.6
+-- SetTexCoord(ULx, ULy, LLx, LLy, URx, URy, LRx, LRy) for a spike pointing that way:
+-- the texture's tip (top middle) goes to the outer side.
+local SPIKE_COORDS = {
+    top    = { 0, 0, 0, 1, 1, 0, 1, 1 }, -- as drawn: tip up
+    bottom = { 0, 1, 0, 0, 1, 1, 1, 0 }, -- flipped upside down
+    left   = { 0, 0, 1, 0, 0, 1, 1, 1 }, -- tip to the left
+    right  = { 0, 1, 1, 1, 0, 0, 1, 0 }, -- tip to the right
+}
+
+-- Places the spikes for this frame's current size, spike size and kind (elite / boss).
+-- Only redone when one of those changed (Draw runs often).
+local function LayoutSpikes(f, kind)
+    local s = ns.db.frames[f.unit]
+    local len = s.eliteSpikeSize * (kind == "boss" and BOSS_SPIKE_SCALE or 1)
+    len = math.max(1, math.floor(len + 0.5))
+    local base = 2 * len
+    local w, h = math.floor(f:GetWidth() + 0.5), math.floor(f:GetHeight() + 0.5)
+    local key = ("%s:%d:%d:%d"):format(kind, len, w, h)
+    if f.spikes.key == key then return end
+    f.spikes.key = key
+    local n = 0
+    local function Spike(side, x, y)
+        n = n + 1
+        local t = f.spikes.tex[n]
+        if not t then
+            t = f.spikes:CreateTexture(nil, "BACKGROUND")
+            t:SetTexture(SPIKE)
+            f.spikes.tex[n] = t
+        end
+        t:SetTexCoord(unpack(SPIKE_COORDS[side]))
+        t:ClearAllPoints()
+        if side == "top" or side == "bottom" then
+            t:SetSize(base, len)
+            t:SetPoint(side == "top" and "BOTTOMLEFT" or "TOPLEFT", f,
+                       side == "top" and "TOPLEFT" or "BOTTOMLEFT", x, 0)
+        else
+            t:SetSize(len, base)
+            t:SetPoint(side == "left" and "BOTTOMRIGHT" or "BOTTOMLEFT", f,
+                       side == "left" and "BOTTOMLEFT" or "BOTTOMRIGHT", 0, y)
+        end
+        t:Show()
+    end
+    -- top and bottom: x = the spike's left side from the frame's left edge
+    local across = math.floor(w / base)
+    local startX = (w - across * base) / 2
+    for i = 0, across - 1 do
+        Spike("top", startX + i * base, 0)
+        Spike("bottom", startX + i * base, 0)
+    end
+    -- left and right: y = the spike's bottom from the frame's bottom edge
+    local down = math.floor(h / base)
+    local startY = (h - down * base) / 2
+    for i = 0, down - 1 do
+        Spike("left", 0, startY + i * base)
+        Spike("right", 0, startY + i * base)
+    end
+    for i = n + 1, #f.spikes.tex do f.spikes.tex[i]:Hide() end
+end
+
+-- kind: "elite", "boss" or nil. Shows the spikes (when the frame's setting is on) in the
+-- border's current colour, so call it after the border colour is set.
+local function ShowSpikes(f, kind)
+    if not kind or not ns.db.frames[f.unit].eliteSpikes then f.spikes:Hide(); return end
+    LayoutSpikes(f, kind)
+    local r, g, b = f.border:GetBackdropBorderColor()
+    for _, t in ipairs(f.spikes.tex) do t:SetVertexColor(r or 1, g or 0.82, b or 0, 1) end
+    f.spikes:Show()
+end
+
 local function ShowPlaceholder(f)
     -- Unlocked and nothing to show: a sample so the frame can be placed.
     local s = ns.db.frames[f.unit]
@@ -899,6 +991,7 @@ local function ShowPlaceholder(f)
     elseif f.unit == "player" then r, g, b = ClassColor("player") end
     f.border:SetBackdropBorderColor(r, g, b, 1)
     F:UpdateAuras(f, true) -- sample icons show where the buffs and debuffs will be
+    ShowSpikes(f, f.unit ~= "player" and "elite" or nil) -- the sample is "Elite"
     if f.combo then ShowCombo(f, 3, COMBO_MAX_FALLBACK) end -- sample: 3 of 5, so they can be placed
 end
 
@@ -919,9 +1012,9 @@ end
 local TEST = {
     player       = { hp = 0.85, max = 12500, pmax = 8000, offset = 0 },
     target       = { name = "Test Elite", level = 62, tag = "|cffffd100Elite|r", color = { 1, 0.5, 0.25 },
-                     hp = 0.62, max = 48000, pmax = 100, power = "RAGE", offset = 1 },
+                     hp = 0.62, max = 48000, pmax = 100, power = "RAGE", offset = 1, kind = "elite" },
     targettarget = { name = "Test Boss", level = -1, tag = "|cffff3030Boss|r", color = { 1, 0.1, 0.1 },
-                     hp = 0.35, max = 950000, pmax = 100, power = "ENERGY", offset = 2 },
+                     hp = 0.35, max = 950000, pmax = 100, power = "ENERGY", offset = 2, kind = "boss" },
     focus        = { name = "Test Mob", level = 58, tag = "", color = { 0.25, 0.75, 0.25 },
                      hp = 0.9, max = 3200, pmax = 2400, power = "MANA", offset = 3 },
     pet          = { name = "Test Pet", level = 60, tag = "|cffc080ffMind controlled|r", color = { 1, 0.82, 0 },
@@ -968,6 +1061,7 @@ local function ShowTest(f)
     end
     f.border:SetBackdropBorderColor(r, g, b, 1)
     if f.unit == "player" then ShowPlayerState(f, "resting") end -- sample: resting
+    ShowSpikes(f, t.kind) -- sample elite (target) and boss (target of target)
     F:UpdateAuras(f, true)
     -- sample combo points: counting up 0, 1, ... 5, then again (one step every 1.5 s)
     if f.combo then ShowCombo(f, math.floor(GetTime() / 1.5) % (COMBO_MAX_FALLBACK + 1), COMBO_MAX_FALLBACK) end
@@ -1044,6 +1138,7 @@ function F:Draw(f)
 
     f.border:SetBackdropBorderColor(BorderColor(unit, db))
     if unit == "player" then ShowPlayerState(f, PlayerState()) end
+    ShowSpikes(f, EliteKind(unit)) -- after the border colour: the spikes take it
     if f.combo then ShowCombo(f, ComboValues()) end
     self:UpdateAuras(f)
 end
@@ -1142,6 +1237,7 @@ local function ApplyLayout(f)
     f.powerRight:SetFont(STANDARD_TEXT_FONT, pwFont, "OUTLINE")
     f.powerLeft:SetShown(db.powerHeight >= 8)  -- too thin for text below that
     f.powerRight:SetShown(db.powerHeight >= 8)
+    f.spikes.key = nil -- the frame's size may have changed: place the spikes again
     -- combo points (target frame): their place depends on the border size too
     if f.combo then LayoutCombo(f) end
     -- buff and debuff boxes: placed by UpdateAuras (their place depends on how
@@ -1349,6 +1445,13 @@ local function CreateUnitFrame(unit)
         box.kind, box.icons, box.count = kind, {}, 0
         f.auras[kind] = box
     end
+
+    -- spiky border on elites (see ShowSpikes): outside the frame, made when first needed
+    f.spikes = CreateFrame("Frame", nil, f)
+    f.spikes:SetAllPoints()
+    f.spikes:SetFrameLevel(f:GetFrameLevel())
+    f.spikes.tex = {}
+    f.spikes:Hide()
 
     -- combo points (target only): circles drawn over everything else of the frame; the
     -- circles themselves are made the first time they show (ShowCombo)
