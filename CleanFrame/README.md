@@ -74,7 +74,7 @@ Every frame tab and the Global tab have the same settings, so each frame can be 
   of the border line. Settings: edge and direction (bottom, top, left or right edge, either
   way), circle size, gap, edge thickness, X / Y offset (slider or type the number) and the
   three colours. On by default for rogues and druids; other classes can turn it on (the circles
-  stay empty without combo points). On/off is remembered per class. Test mode and the unlocked
+  stay empty without combo points). Druids only see them in **cat form**. On/off is remembered per class. Test mode and the unlocked
   frame show sample points.
 - **Size**: width, name bar, health bar and power bar heights, border size and scale
 - **Position**: X and Y offset from the screen centre, with a slider or by typing the

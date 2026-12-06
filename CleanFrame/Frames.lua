@@ -974,11 +974,30 @@ local function ShowCombo(f, cur, max)
     holder:Show()
 end
 
--- Redraws only the combo points (your power changed). Not in test mode: that has its own.
+-- Druids only have combo points in cat form, so the circles show only then. Cat form is
+-- the one form whose power is energy (more reliable than form numbers, which differ
+-- between clients); GetShapeshiftFormID() == 1 (cat) is the fallback if the power type
+-- can't be read. Every other class: always (when the setting is on).
+local POWER_ENERGY = Enum and Enum.PowerType and Enum.PowerType.Energy or 3
+local function ComboFormOk()
+    local _, class = UnitClass("player")
+    if class ~= "DRUID" then return true end
+    local ok, pType = pcall(UnitPowerType, "player")
+    if ok and type(pType) == "number" and not IsSecret(pType) then return pType == POWER_ENERGY end
+    return GetShapeshiftFormID ~= nil and GetShapeshiftFormID() == 1
+end
+
+-- The real combo points (not the test mode sample): shown, or hidden when a druid isn't
+-- in cat form.
+local function ShowRealCombo(f)
+    if ComboFormOk() then ShowCombo(f, ComboValues()) else f.combo:Hide() end
+end
+
+-- Redraws only the combo points (your power or form changed). Not in test mode: that has its own.
 function F:UpdateCombo()
     local f = frames.target
-    if not f or self.testMode or not UnitExists("target") then return end
-    ShowCombo(f, ComboValues())
+    if not f or not f.combo or self.testMode or not UnitExists("target") then return end
+    ShowRealCombo(f)
 end
 
 ---------------------------------------------------------------------------------------
@@ -1232,7 +1251,7 @@ function F:Draw(f)
     f.border:SetBackdropBorderColor(BorderColor(unit, db))
     if unit == "player" then ShowPlayerState(f, PlayerState()) end
     ShowSpikes(f, EliteKind(unit)) -- after the border colour: the spikes take it
-    if f.combo then ShowCombo(f, ComboValues()) end
+    if f.combo then ShowRealCombo(f) end
     self:UpdateAuras(f)
 end
 
@@ -1637,8 +1656,8 @@ local function OnEvent(_, event, unit, castGUID, spellID)
         F:DrawAll() -- the level colours depend on your level
     elseif event == "RAID_TARGET_UPDATE" then
         F:DrawAll() -- a raid target icon was put on or taken off someone (any unit)
-    elseif event == "UNIT_COMBO_POINTS" then
-        F:UpdateCombo()
+    elseif event == "UNIT_COMBO_POINTS" or event == "UPDATE_SHAPESHIFT_FORM" then
+        F:UpdateCombo() -- a form change: druid combo points show only in cat form
     elseif unit == "player" and (event == "UNIT_POWER_UPDATE" or event == "UNIT_POWER_FREQUENT"
                                  or event == "UNIT_MAXPOWER") then
         F:Draw(frames.player)
@@ -1671,7 +1690,7 @@ function F:Create()
     for _, e in ipairs({ "PLAYER_TARGET_CHANGED", "PLAYER_FOCUS_CHANGED", "PLAYER_LEVEL_UP",
                          "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED",
                          "NAME_PLATE_UNIT_ADDED", "NAME_PLATE_UNIT_REMOVED", "PLAYER_UPDATE_RESTING",
-                         "PLAYER_FLAGS_CHANGED", "RAID_TARGET_UPDATE" }) do
+                         "PLAYER_FLAGS_CHANGED", "RAID_TARGET_UPDATE", "UPDATE_SHAPESHIFT_FORM" }) do
         pcall(ev.RegisterEvent, ev, e)
     end
     ev:SetScript("OnEvent", ns.Safe("unit events", OnEvent))
