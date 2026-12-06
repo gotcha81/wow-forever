@@ -106,6 +106,7 @@ Sizes and positions can't change in combat (a game rule); they apply when combat
 | `/cfr export` / `/cfr import` | copy all settings as text / paste settings |
 | `/cfr minimap on\|off` | show or hide the minimap button |
 | `/cfr raidicon` | details on each frame's raid target icon, for troubleshooting |
+| `/cfr auras` | what the game gives for the target's buffs and debuffs right now (troubleshooting) |
 | `/cfr errors` | caught errors (`/cfr errors clear` empties the list) |
 
 `/cleanframe` works the same as `/cfr`.

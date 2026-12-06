@@ -11,6 +11,7 @@ local HELP = {
     "/cfr minimap on | off : show or hide the minimap button",
     "/cfr errors : caught errors (/cfr errors clear empties the list)",
     "/cfr raidicon : details on the raid target icon of each frame (for troubleshooting)",
+    "/cfr auras : what the game gives for the target's buffs and debuffs right now (for troubleshooting)",
 }
 
 SLASH_CLEANFRAME1 = "/cfr"
@@ -36,6 +37,18 @@ SlashCmdList.CLEANFRAME = ns.Safe("slash command", function(msg)
         ns.Print("minimap button " .. (rest == "on" and "shown." or "hidden."))
     elseif cmd == "raidicon" then
         ns.Frames:RaidIconReport() -- diagnostics: why the raid target icon shows or not
+    elseif cmd == "auras" then
+        -- diagnostics: why buffs/debuffs show or not (run it in and out of combat).
+        -- Kept in the saved settings (last 6 reports) so they can be read after /reload.
+        local lines = ns.Frames:AuraReport()
+        local text = table.concat(lines, "
+")
+        local log = ns.db.auraReports or {}
+        ns.db.auraReports = log
+        table.insert(log, 1, date("%Y-%m-%d %H:%M:%S") .. "
+" .. text)
+        while #log > 6 do table.remove(log) end
+        ns.ShowCopy("CleanFrame aura report (Ctrl+A, Ctrl+C to copy)", text)
     elseif cmd == "errors" then
         if rest == "clear" then
             ns.ClearErrors()

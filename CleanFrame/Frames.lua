@@ -293,10 +293,13 @@ local function AuraFilter(kind, unit, d)
     return d.friendly == "all" and "HARMFUL" or "HARMFUL|RAID" -- RAID: ones you can dispel
 end
 
+local lastAuraError -- the last error a game aura call gave (for /cfr auras)
+
 local function GetAura(unit, i, filter)
     if C_UnitAuras and C_UnitAuras.GetAuraDataByIndex then
         local ok, a = pcall(C_UnitAuras.GetAuraDataByIndex, unit, i, filter)
         if ok and type(a) == "table" then return a end
+        if not ok then lastAuraError = tostring(a) end
         return nil
     end
     if UnitAura then
@@ -489,8 +492,81 @@ function F:UpdateAuras(f, sample)
             box.icons[i].aura = nil
         end
         box.count = shown
+        -- remembered for /cfr auras: what the last update found, and when
+        if not sample then
+            box.last = { at = GetTime(), combat = InCombatLockdown() and true or false,
+                         filter = filter, shown = shown }
+        end
     end
     PlaceBoxes(f)
+end
+
+-- /cfr auras: what the game gives for the target's (and your own) buffs and
+-- debuffs right now, and what the frame's last update found. For finding why
+-- the boxes are empty in combat. Returns the report as text (lines).
+function F:AuraReport()
+    local out = {}
+    local function Add(fmt, ...) out[#out + 1] = fmt:format(...) end
+    local function Kind(v)
+        if v == nil then return "nil" end
+        if IsSecret(v) then return "secret" end
+        return type(v)
+    end
+    local secretFn = C_Secrets and C_Secrets.ShouldAurasBeSecret
+    local okS, secret = pcall(secretFn or function() return "n/a" end)
+    Add("CleanFrame %s aura report | in combat: %s | C_Secrets.ShouldAurasBeSecret: %s",
+        (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata("CleanFrame", "Version")) or "?",
+        tostring(InCombatLockdown()), okS and (IsSecret(secret) and "secret" or tostring(secret)) or "error")
+    Add("APIs: GetAuraDataByIndex %s, GetUnitAuras %s, GetAuraSlots %s, UnitAura %s",
+        tostring(C_UnitAuras and C_UnitAuras.GetAuraDataByIndex ~= nil), tostring(C_UnitAuras and C_UnitAuras.GetUnitAuras ~= nil),
+        tostring(C_UnitAuras and C_UnitAuras.GetAuraSlots ~= nil), tostring(UnitAura ~= nil))
+    for _, unit in ipairs({ "target", "player" }) do
+        if UnitExists(unit) then
+            local okA, canAttack = pcall(UnitCanAttack or function() end, "player", unit)
+            local okP, isPlayer = pcall(UnitIsPlayer, unit)
+            Add("== %s: player %s, can attack %s (counts as %s)", unit,
+                okP and Kind(isPlayer) == "boolean" and tostring(isPlayer) or Kind(isPlayer),
+                okA and (Kind(canAttack) == "boolean" and tostring(canAttack) or Kind(canAttack)) or "error",
+                IsEnemy(unit) and "enemy" or "friendly")
+            for _, filter in ipairs({ "HELPFUL", "HARMFUL", "HARMFUL|RAID", "HARMFUL|PLAYER" }) do
+                lastAuraError = nil
+                local n, first = 0, nil
+                for i = 1, 40 do
+                    local a = GetAura(unit, i, filter)
+                    if not a then break end
+                    n = n + 1
+                    first = first or a
+                end
+                local line = ("  %-15s GetAuraDataByIndex: %d"):format(filter, n)
+                if lastAuraError then line = line .. " | error: " .. lastAuraError end
+                if first then
+                    line = line .. (" | 1st: icon %s, name %s, duration %s, instanceID %s"):format(
+                        Kind(first.icon), Kind(first.name), Kind(first.duration), Kind(first.auraInstanceID))
+                end
+                if C_UnitAuras and C_UnitAuras.GetUnitAuras then
+                    local ok, list = pcall(C_UnitAuras.GetUnitAuras, unit, filter)
+                    line = line .. " | GetUnitAuras: " .. (ok and (type(list) == "table" and #list or Kind(list)) or ("error " .. tostring(list)))
+                end
+                out[#out + 1] = line
+            end
+        else
+            Add("== %s: none", unit)
+        end
+    end
+    for _, unit in ipairs({ "target", "player" }) do
+        local f = frames[unit]
+        if f and f.auras then
+            for _, kind in ipairs(F.AURA_KINDS) do
+                local box, d = f.auras[kind], ns.db.frames[unit][kind]
+                local last = box.last
+                Add("  frame %s %s: setting shown %s | box shown %s, visible %s | last update %s",
+                    unit, kind, tostring(d.shown), tostring(box:IsShown()), tostring(box:IsVisible()),
+                    last and ("%.1fs ago, in combat %s, filter %s, found %d"):format(
+                        GetTime() - last.at, tostring(last.combat), tostring(last.filter), last.shown) or "never")
+            end
+        end
+    end
+    return out
 end
 
 ---------------------------------------------------------------------------------------
