@@ -54,8 +54,23 @@ end
 -- Same look as the old icons: a 1 px edge (dark for buffs, the debuff type's colour
 -- for debuffs, red when it has no type), the icon inside it, a reversed cooldown
 -- swipe and the stack count bottom right.
-local function InitButton(kind)
+local Style -- defined below; InitButton wraps it so its errors are kept, not lost
+
+A.inits, A.initError = 0, nil -- how many buttons the game asked us to set up (for /cfr auras)
+
+local function InitButton(kind, size)
     return function(button)
+        A.inits = A.inits + 1
+        local ok, err = pcall(Style, button, kind, size)
+        if not ok then A.initError = tostring(err) end
+    end
+end
+
+Style = function(button, kind, size)
+    do
+        -- The game makes the button without a size: without this it is 0 x 0 and
+        -- nothing shows, even though the game has put an aura on it.
+        pcall(button.SetSize, button, size, size)
         local edge = button:CreateTexture(nil, "BACKGROUND")
         edge:SetAllPoints()
         if kind == "buffs" then
@@ -171,7 +186,7 @@ local function NewContainer(f, kind, filter, d)
     local opts = {
         maxFrameCount = d.max,
         layout = { elementWidth = d.size, elementHeight = d.size, elementSpacing = SPACING, lineSpacing = SPACING },
-        initializeFrame = InitButton(kind),
+        initializeFrame = InitButton(kind, d.size),
     }
     if AuraContainerSortMethod and AuraContainerSortMethod.Default then opts.sortMethod = AuraContainerSortMethod.Default end
     if AuraContainerSortDirection and AuraContainerSortDirection.Normal then opts.sortDirection = AuraContainerSortDirection.Normal end
@@ -305,6 +320,8 @@ function A:Report(f)
     out[#out + 1] = ("  native (game-drawn) auras on %s: supported %s, built %s, policy None known %s, last build error %s"):format(
         f.unit, tostring(supported), tostring(n ~= nil),
         tostring(CustomAuraContainerAuraProcessingPolicy ~= nil), tostring(A.lastBuildError))
+    out[#out + 1] = ("  icon buttons set up so far (all frames): %d, last setup error %s"):format(
+        A.inits, tostring(A.initError))
     if n then
         for slot, c in pairs(n) do
             local sig = tostring(c.sig)
