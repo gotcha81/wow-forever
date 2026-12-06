@@ -20,6 +20,8 @@
 -- container, so a change builds a new one when you are out of combat.
 --
 -- Test mode and any client without AuraContainer keep the old icons (Frames.lua).
+-- Every call into the container goes through Try, so a refusal is listed by
+-- /cfr auras instead of failing silently.
 
 local _, ns = ...
 
@@ -128,23 +130,44 @@ local function Park(c)
     c:Hide()
 end
 
+-- Calls a container method, keeping the first few failures on the container
+-- (shown by /cfr auras) instead of losing them silently.
+local function Try(c, name, ...)
+    local fn = c[name]
+    if type(fn) ~= "function" then
+        c.errs = c.errs or {}
+        c.errs[#c.errs + 1] = name .. ": missing"
+        return false
+    end
+    local ok, err = pcall(fn, c, ...)
+    if not ok then
+        c.errs = c.errs or {}
+        if #c.errs < 8 then c.errs[#c.errs + 1] = name .. ": " .. tostring(err) end
+    end
+    return ok
+end
+
 local function NewContainer(f, kind, filter, d)
     local ok, c = pcall(CreateFrame, "AuraContainer", nil, f, "CustomAuraContainerTemplate")
     if not ok or not c then return nil end
+    -- Order as other Forever addons do it: off while it is set up, processing
+    -- policy "None" (the game shows exactly what the filter matches), groups,
+    -- then the unit, then on.
+    Try(c, "SetEnabled", false)
+    if CustomAuraContainerAuraProcessingPolicy and CustomAuraContainerAuraProcessingPolicy.None then
+        Try(c, "SetAuraProcessingPolicy", CustomAuraContainerAuraProcessingPolicy.None)
+    end
     c:SetFrameLevel(f:GetFrameLevel() + 5)
     c:SetSize(1, 1) -- the game sizes it to the icons it shows
     local flow = FLOW[SideOf(d)]
     local FD, AX = AnchorUtil and AnchorUtil.FlowDirection, AnchorUtil and AnchorUtil.FlowLayoutAxis
-    if AX and c.SetFlowLayoutAxis then pcall(c.SetFlowLayoutAxis, c, AX.Horizontal) end
-    if c.SetFlowLayoutAnchorPoint then pcall(c.SetFlowLayoutAnchorPoint, c, flow.corner) end
-    if FD and c.SetFlowLayoutGrowthDirection then
-        pcall(c.SetFlowLayoutGrowthDirection, c, FD[flow.h], FD[flow.v])
-    end
+    if AX then Try(c, "SetFlowLayoutAxis", AX.Horizontal) end
+    Try(c, "SetFlowLayoutAnchorPoint", flow.corner)
+    if FD then Try(c, "SetFlowLayoutGrowthDirection", FD[flow.h], FD[flow.v]) end
     if c.SetFlowLayoutMaximumLineSize then -- wrap after perRow icons
         local perRow = math.max(1, math.min(d.perRow, d.max))
-        pcall(c.SetFlowLayoutMaximumLineSize, c, perRow * d.size + (perRow - 1) * SPACING + 0.4)
+        Try(c, "SetFlowLayoutMaximumLineSize", perRow * d.size + (perRow - 1) * SPACING + 0.4)
     end
-    if c.SetUnit then pcall(c.SetUnit, c, f.unit) end
     local opts = {
         maxFrameCount = d.max,
         layout = { elementWidth = d.size, elementHeight = d.size, elementSpacing = SPACING, lineSpacing = SPACING },
@@ -152,12 +175,13 @@ local function NewContainer(f, kind, filter, d)
     }
     if AuraContainerSortMethod and AuraContainerSortMethod.Default then opts.sortMethod = AuraContainerSortMethod.Default end
     if AuraContainerSortDirection and AuraContainerSortDirection.Normal then opts.sortDirection = AuraContainerSortDirection.Normal end
-    if not pcall(c.AddAuraGroup, c, "auras", filter, opts) then
+    if not Try(c, "AddAuraGroup", "auras", filter, opts) then
+        A.lastBuildError = c.errs and c.errs[#c.errs] -- shown by /cfr auras
         Park(c)
         return nil
     end
-    if c.SetEnabled then pcall(c.SetEnabled, c, true) end
-    if c.UpdateAllAuras then pcall(c.UpdateAllAuras, c) end
+    Try(c, "SetUnit", f.unit)
+    Try(c, "SetEnabled", true)
     c.sig = Signature(filter, d)
     return c
 end
@@ -207,12 +231,15 @@ function A:Hide(f)
     f.nativePlaced = nil
 end
 
--- Ask the containers to read the unit again (after the unit changed: a new target,
--- focus, pet or target of target).
+-- Make the containers read the unit again (after the unit changed: a new target,
+-- focus, pet or target of target). As other Forever addons do: off, unit, on;
+-- switching off clears the old unit's icons.
 function A:Reread(f)
     if not (f and f.native) then return end
     for _, c in pairs(f.native) do
-        if c.UpdateAllAuras then pcall(c.UpdateAllAuras, c) end
+        Try(c, "SetEnabled", false)
+        Try(c, "SetUnit", f.unit)
+        Try(c, "SetEnabled", true)
     end
 end
 
@@ -263,16 +290,30 @@ function A:Update(f, isEnemy)
     return true
 end
 
+-- A number for the report: rounded, or "secret" (sizes of these frames may be
+-- hidden from addons and can't be printed then).
+local function F_Num(v)
+    if issecretvalue and issecretvalue(v) then return "secret" end
+    if type(v) ~= "number" then return tostring(v) end
+    return ("%.0f"):format(v)
+end
+
 -- Lines for /cfr auras.
 function A:Report(f)
     local out = {}
     local n = f.native
-    out[#out + 1] = ("  native (game-drawn) auras on %s: supported %s, built %s"):format(
-        f.unit, tostring(supported), tostring(n ~= nil))
+    out[#out + 1] = ("  native (game-drawn) auras on %s: supported %s, built %s, policy None known %s, last build error %s"):format(
+        f.unit, tostring(supported), tostring(n ~= nil),
+        tostring(CustomAuraContainerAuraProcessingPolicy ~= nil), tostring(A.lastBuildError))
     if n then
         for slot, c in pairs(n) do
-            out[#out + 1] = ("    %s: shown %s, visible %s, filter/settings %s"):format(
-                slot, tostring(c:IsShown()), tostring(c:IsVisible()), tostring(c.sig))
+            local sig = tostring(c.sig)
+            local okR, l, b, w, h = pcall(c.GetRect, c)
+            local rect = okR and l and ("%s,%s %sx%s"):format(
+                F_Num(l), F_Num(b), F_Num(w), F_Num(h)) or "none (not placed)"
+            out[#out + 1] = ("    %s: shown %s, visible %s, rect %s, settings %s"):format(
+                slot, tostring(c:IsShown()), tostring(c:IsVisible()), rect, sig)
+            for _, e in ipairs(c.errs or {}) do out[#out + 1] = "      failed: " .. e end
         end
     end
     return out

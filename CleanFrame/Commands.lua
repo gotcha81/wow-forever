@@ -46,7 +46,8 @@ SlashCmdList.CLEANFRAME = ns.Safe("slash command", function(msg)
         ns.db.auraReports = log
         table.insert(log, 1, date("%Y-%m-%d %H:%M:%S") .. "\n" .. text)
         while #log > 6 do table.remove(log) end
-        ns.ShowCopy("CleanFrame aura report (Ctrl+A, Ctrl+C to copy)", text)
+        -- "||" so the window shows a | (e.g. HARMFUL|RAID) instead of reading it as a colour code
+        ns.ShowCopy("CleanFrame aura report (Ctrl+A, Ctrl+C to copy)", (text:gsub("|", "||")))
     elseif cmd == "errors" then
         if rest == "clear" then
             ns.ClearErrors()
