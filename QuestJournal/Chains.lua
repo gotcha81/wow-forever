@@ -7,6 +7,15 @@
 -- other one also counts. Chains made only of dungeon quests are left out (this is
 -- the open-world journal); dungeon steps inside a chain are marked.
 --
+-- Links come from three QuestieDB fields:
+--   preQuestSingle / preQuestGroup   the quest's real prerequisites
+--   nextQuestInChain                 "this quest leads on to X", even when X has no
+--                                    prerequisite (e.g. Scaring Shaky -> Return to
+--                                    MacKinley); used as an extra alternative
+--   breadcrumbForQuestId             an optional quest that sends you to X; used
+--                                    only when X has no other link, marked optional
+-- Quests with no link at all are listed too, as one-step entries (line.single).
+--
 -- Sections:
 --   active     a quest of the chain is in your log, or you did part of it and the
 --              next quest can be picked up now (and isn't grey)
@@ -154,7 +163,11 @@ local function BuildFromQuestie()
             if type(zone) ~= "number" then zone = 0 end
             local single = D:Quest(id, "preQuestSingle")
             local group = D:Quest(id, "preQuestGroup")
+            local nextId = D:Quest(id, "nextQuestInChain")
+            local crumbFor = D:Quest(id, "breadcrumbForQuestId")
             info[id] = {
+                nextId = type(nextId) == "number" and nextId > 0 and nextId or nil,
+                crumbFor = type(crumbFor) == "number" and crumbFor > 0 and crumbFor or nil,
                 side = D.SideOfRaces(D:Quest(id, "requiredRaces")),
                 zone = zone,
                 dungeon = zone > 0 and dungeons[zone] and dungeons[zone].name or nil,
@@ -165,6 +178,35 @@ local function BuildFromQuestie()
         end
         if i % 500 == 0 then coroutine.yield() end
     end
+    -- 2b. Extra links. Copy the alternatives list first: it is Questie's own table.
+    local function AddAlternative(q, pre)
+        local list = {}
+        for i, v in ipairs(q.single or {}) do
+            if v == pre then return end
+            list[i] = v
+        end
+        list[#list + 1] = pre
+        q.single = list
+    end
+    local inGroup = {}
+    for id, q in pairs(info) do
+        for _, pre in ipairs(q.group or {}) do inGroup[id .. ":" .. pre] = true end
+    end
+    for id, q in pairs(info) do -- "id leads on to nextId"
+        local target = q.nextId and info[q.nextId]
+        if target and q.nextId ~= id and not inGroup[q.nextId .. ":" .. id] then AddAlternative(target, id) end
+    end
+    local optional = {} -- breadcrumb quest IDs that are used as a chain's first step
+    for id, q in pairs(info) do -- "id is an optional lead-in to crumbFor"
+        local target = q.crumbFor and info[q.crumbFor]
+        if target and q.crumbFor ~= id and not target.group
+            and (not target.single or target.fromCrumbs) then
+            AddAlternative(target, id)
+            target.fromCrumbs = true
+            optional[id] = true
+        end
+    end
+
     for id, q in pairs(info) do
         for _, list in ipairs({ q.single or {}, q.group or {} }) do
             for _, pre in ipairs(list) do
@@ -207,14 +249,19 @@ local function BuildFromQuestie()
         return steps, alternatives
     end
 
-    -- 3. One chain per final quest (a linked quest nothing follows).
+    -- 3. One chain per final quest (a quest nothing follows). A quest with no
+    --    links at all becomes a one-step entry.
     local lines, n = {}, 0
     for id, q in pairs(info) do
-        if not followers[id] and (q.single or q.group) then
+        if not followers[id] then
             local steps, alternatives = Steps(id)
-            if #steps >= 2 then
+            if #steps >= 1 then
                 local line = { id = id, steps = steps, alternatives = alternatives, side = "Both",
-                               dungeonOf = {}, keyOf = {}, rewards = rewards }
+                               dungeonOf = {}, keyOf = {}, optional = {}, rewards = rewards,
+                               single = #steps == 1 or nil }
+                for _, s in ipairs(steps) do
+                    if optional[s] then line.optional[s] = true end
+                end
                 local openWorld = false
                 for _, s in ipairs(steps) do
                     local si = info[s]
@@ -259,7 +306,7 @@ local function BuildFromGame()
                 local steps = {}
                 for i, id in ipairs(quests) do steps[i] = id end
                 lines[#lines + 1] = { id = steps[#steps], steps = steps, alternatives = {}, side = "Both",
-                                      dungeonOf = {}, keyOf = {}, rewards = {},
+                                      dungeonOf = {}, keyOf = {}, optional = {}, rewards = {},
                                       name = li.questLineName, group = "Your quest log" }
             end
         end
@@ -271,9 +318,14 @@ function C:Build(onDone)
     D = ns.Data
     local co = coroutine.create(function()
         local lines = D.questie and BuildFromQuestie() or BuildFromGame()
-        local byQuest = {}
+        local byQuest, singles = {}, 0
         for _, line in ipairs(lines) do
-            line.name = line.name or self:QuestName(line.id)
+            if line.single then singles = singles + 1 end
+            -- Named "first quest >> last quest", so it is found from either end.
+            if not line.name then
+                local first = self:QuestName(line.steps[1])
+                line.name = line.single and first or (first .. " 9487 " .. self:QuestName(line.id))
+            end
             for _, id in ipairs(line.steps) do
                 local list = byQuest[id]
                 if not list then list = {}; byQuest[id] = list end
@@ -281,7 +333,7 @@ function C:Build(onDone)
             end
         end
         table.sort(lines, function(a, b) return a.name < b.name end)
-        self.lines, self.byQuest, self.count = lines, byQuest, #lines
+        self.lines, self.byQuest, self.count, self.singles = lines, byQuest, #lines, singles
     end)
     local driver = CreateFrame("Frame")
     driver:SetScript("OnUpdate", function(f)
@@ -304,8 +356,14 @@ end
 -- State and sections (every redraw)
 ---------------------------------------------------------------------------------------
 
-function C:StepDone(line, id)
+function C:StepDone(line, id, i)
     if IsDone(id) then return true end
+    -- An optional breadcrumb counts as done once you are past it (it may even
+    -- no longer be offered then).
+    if line.optional[id] and i then
+        local nextId = line.steps[i + 1]
+        if nextId and (IsDone(nextId) or InLog(nextId)) then return true end
+    end
     local alts = line.alternatives[id]
     if alts then
         for _, alt in ipairs(alts) do
@@ -323,7 +381,7 @@ function C:Evaluate(line, level)
     local current, started, anyInLog, allDone, allTrivial = nil, false, false, true, true
     local minL, maxL
     for i, id in ipairs(line.steps) do
-        local done = self:StepDone(line, id)
+        local done = self:StepDone(line, id, i)
         st.done[i] = done
         if done then started = true else allDone = false end
         if InLog(id) then anyInLog = true; started = true end

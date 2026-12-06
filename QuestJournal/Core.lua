@@ -214,8 +214,9 @@ local Start = ns.Safe("start", function()
     starting = true
     ns.Chains:Build(ns.Safe("start", function()
         ns.ready = true
-        ns.Print(("ready. %d quest chains found%s. Type /qj to open the journal.")
-            :format(ns.Chains.count or 0, ns.Data.questie and "" or " (Questie not found: only the game's own data)"))
+        ns.Print(("ready. %d quest chains and %d single quests found%s. Type /qj to open the journal.")
+            :format((ns.Chains.count or 0) - (ns.Chains.singles or 0), ns.Chains.singles or 0,
+                    ns.Data.questie and "" or " (Questie not found: only the game's own data)"))
         ns.Window:Update()
     end))
 end)

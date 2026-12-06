@@ -10,6 +10,7 @@
 -- chain shows the step you are on, with "[+] N earlier quests" above it and
 -- "[+] N next quests" below it. Every step shows its XP, the chain header shows
 -- the XP of the whole chain. A key icon follows the name of the quest (and chain) that rewards a key.
+-- Quests that belong to no chain are listed the same way, as one-step entries.
 -- The map button on a step puts its start and finish on the world map and minimap.
 -- Top row: search box (chain name, quest names, zone), zone drop-down, faction.
 
@@ -464,6 +465,7 @@ local function StepRow(line, i, isCurrent)
         tag = BLUE .. " [On quest]|r"
     end
     if line.dungeonOf[id] then tag = tag .. TEAL .. " [Dungeon: " .. line.dungeonOf[id] .. "]|r" end
+    if line.optional[id] then tag = tag .. GREY .. " [Optional]|r" end
     local marker = isCurrent and not done and (GOLD .. "> |r") or ""
     local text = ("%s%s%d/%d|r  %s[%s] %s|r%s%s"):format(marker, GREY, i, #line.steps,
         ColorFor(level, done), level or "?", C:QuestName(id), line.keyOf[id] and KEY_TAG or "", tag)
@@ -492,10 +494,13 @@ local function AddChain(rows, line, sectionKey)
         side = line.side == "Horde" and " |cffff4040[H]|r" or " |cff4080ff[A]|r"
     end
     local where = sectionKey == "zone" and "" or (line.group and (GREY .. "  " .. line.group .. "|r") or "")
-    local text = ("%s%s|r%s%s  %s(%s, %d quests)|r%s"):format(GOLD, line.name, line.hasKey and KEY_TAG or "",
-        side, GREY, levels, #line.steps, where)
+    local count = line.single and "single quest" or (#line.steps .. " quests")
+    local text = ("%s%s|r%s%s  %s(%s, %s)|r%s"):format(GOLD, line.name, line.hasKey and KEY_TAG or "",
+        side, GREY, levels, count, where)
     local right
-    if st.started and st.status ~= "completed" then
+    if line.single then
+        right = XPText(total, est)
+    elseif st.started and st.status ~= "completed" then
         right = ("%s left of %s"):format(XPText(left, est), XPText(total, est))
     else
         right = "Chain total " .. XPText(total, est)
@@ -565,7 +570,14 @@ function W:BuildRows()
         if la ~= lb then return la < lb end
         return a.name < b.name
     end
-    table.sort(s.active, ByLevel)
+    -- "In progress" (the quests you have) is A-Z by the name shown, ignoring case;
+    -- the browsing sections stay sorted by level.
+    local function ByName(x, y)
+        local nx, ny = x.name:lower(), y.name:lower()
+        if nx ~= ny then return nx < ny end
+        return x.id < y.id
+    end
+    table.sort(s.active, ByName)
     table.sort(s.trivial, ByLevel)
     table.sort(s.completed, ByLevel)
 
@@ -603,7 +615,7 @@ function W:Update()
     if not self.frame:IsShown() then return end -- redrawn on show
     ns.XP:NewDraw()
     local rows, shown = self:BuildRows()
-    self.info:SetText(ns.ready and ("%d chains"):format(shown) or "")
+    self.info:SetText(ns.ready and ("%d listed"):format(shown) or "")
     local y = 0
     for i, d in ipairs(rows) do
         local row = self:GetRow(i)
@@ -653,15 +665,15 @@ function W:ShowTooltip(row)
 
     if d.type == "chain" then
         GameTooltip:SetText(line.name, 1, 0.82, 0)
-        GameTooltip:AddLine(("%d quests, %s"):format(#line.steps,
+        GameTooltip:AddLine(("%s, %s"):format(line.single and "Single quest (not part of a chain)" or (#line.steps .. " quests"),
             line.side == "Both" and "both factions" or line.side .. " only"), 0.8, 0.8, 0.8)
         local first = line.steps[1]
-        GameTooltip:AddLine("Starts with: " .. C:QuestName(first), 1, 1, 1, true)
+        if not line.single then GameTooltip:AddLine("Starts with: " .. C:QuestName(first), 1, 1, 1, true) end
         if D.questie then
             local from = WhoText(D:Givers(first))
-            if from then GameTooltip:AddLine("  from " .. from, 0.8, 0.8, 0.8, true) end
+            if from then GameTooltip:AddLine((line.single and "From " or "  from ") .. from, 0.8, 0.8, 0.8, true) end
         end
-        GameTooltip:AddLine("Ends with: " .. C:QuestName(line.id), 1, 1, 1, true)
+        if not line.single then GameTooltip:AddLine("Ends with: " .. C:QuestName(line.id), 1, 1, 1, true) end
         if line.hasKey then GameTooltip:AddLine("This chain rewards a key.", 1, 0.82, 0) end
         local total, left, est = C:ChainXP(line)
         GameTooltip:AddLine(("XP: %s for the whole chain, %s left"):format(XPText(total, est), XPText(left, est)), 0.6, 0.85, 1)
@@ -678,6 +690,7 @@ function W:ShowTooltip(row)
     GameTooltip:AddLine(("Step %d of %d in %s"):format(d.index, #line.steps, line.name), 0.8, 0.8, 0.8, true)
     GameTooltip:AddLine(("Level %s%s, needs level %d"):format(level or "?", scales and " (scales)" or "", C:RequiredLevel(id)), 0.8, 0.8, 0.8)
     if line.dungeonOf[id] then GameTooltip:AddLine("Done inside " .. line.dungeonOf[id], 0.2, 0.8, 0.8) end
+    if line.optional[id] then GameTooltip:AddLine("Optional: it only sends you on to the next quest.", 0.6, 0.6, 0.6, true) end
 
     if D.questie then
         local givers, turnIns = D:Givers(id), D:TurnIns(id)
