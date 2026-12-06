@@ -165,13 +165,10 @@ end
 local function NewContainer(f, kind, filter, d)
     local ok, c = pcall(CreateFrame, "AuraContainer", nil, f, "CustomAuraContainerTemplate")
     if not ok or not c then return nil end
-    -- Order as other Forever addons do it: off while it is set up, processing
-    -- policy "None" (the game shows exactly what the filter matches), groups,
-    -- then the unit, then on.
+    -- Set up the way Plater does it (its auras show in combat on Forever): off
+    -- while it is set up, the game's default processing policy (setting "None"
+    -- seemed to stop it showing anything), group + layout, then on, then the unit.
     Try(c, "SetEnabled", false)
-    if CustomAuraContainerAuraProcessingPolicy and CustomAuraContainerAuraProcessingPolicy.None then
-        Try(c, "SetAuraProcessingPolicy", CustomAuraContainerAuraProcessingPolicy.None)
-    end
     c:SetFrameLevel(f:GetFrameLevel() + 5)
     c:SetSize(1, 1) -- the game sizes it to the icons it shows
     local flow = FLOW[SideOf(d)]
@@ -183,9 +180,12 @@ local function NewContainer(f, kind, filter, d)
         local perRow = math.max(1, math.min(d.perRow, d.max))
         Try(c, "SetFlowLayoutMaximumLineSize", perRow * d.size + (perRow - 1) * SPACING + 0.4)
     end
+    local perRow = math.max(1, math.min(d.perRow, d.max))
+    local layout = { elementWidth = d.size, elementHeight = d.size, elementSpacing = SPACING, lineSpacing = SPACING,
+                     maximumLineSize = perRow * d.size + (perRow - 1) * SPACING + 0.4 }
     local opts = {
         maxFrameCount = d.max,
-        layout = { elementWidth = d.size, elementHeight = d.size, elementSpacing = SPACING, lineSpacing = SPACING },
+        layout = layout,
         initializeFrame = InitButton(kind, d.size),
     }
     if AuraContainerSortMethod and AuraContainerSortMethod.Default then opts.sortMethod = AuraContainerSortMethod.Default end
@@ -195,8 +195,9 @@ local function NewContainer(f, kind, filter, d)
         Park(c)
         return nil
     end
-    Try(c, "SetUnit", f.unit)
+    Try(c, "SetAuraGroupLayout", "auras", layout)
     Try(c, "SetEnabled", true)
+    Try(c, "SetUnit", f.unit)
     c.sig = Signature(filter, d)
     return c
 end
@@ -247,14 +248,14 @@ function A:Hide(f)
 end
 
 -- Make the containers read the unit again (after the unit changed: a new target,
--- focus, pet or target of target). As other Forever addons do: off, unit, on;
--- switching off clears the old unit's icons.
+-- focus, pet or target of target). As Plater does: on, set the unit, and since
+-- the unit token ("target") stays the same, ask it to read every aura again.
 function A:Reread(f)
     if not (f and f.native) then return end
     for _, c in pairs(f.native) do
-        Try(c, "SetEnabled", false)
-        Try(c, "SetUnit", f.unit)
         Try(c, "SetEnabled", true)
+        Try(c, "SetUnit", f.unit)
+        Try(c, "UpdateAllAuras")
     end
 end
 
@@ -317,9 +318,8 @@ end
 function A:Report(f)
     local out = {}
     local n = f.native
-    out[#out + 1] = ("  native (game-drawn) auras on %s: supported %s, built %s, policy None known %s, last build error %s"):format(
-        f.unit, tostring(supported), tostring(n ~= nil),
-        tostring(CustomAuraContainerAuraProcessingPolicy ~= nil), tostring(A.lastBuildError))
+    out[#out + 1] = ("  native (game-drawn) auras on %s: supported %s, built %s, last build error %s"):format(
+        f.unit, tostring(supported), tostring(n ~= nil), tostring(A.lastBuildError))
     out[#out + 1] = ("  icon buttons set up so far (all frames): %d, last setup error %s"):format(
         A.inits, tostring(A.initError))
     if n then
