@@ -324,7 +324,7 @@ function C:Build(onDone)
             -- Named "first quest >> last quest", so it is found from either end.
             if not line.name then
                 local first = self:QuestName(line.steps[1])
-                line.name = line.single and first or (first .. " 9487 " .. self:QuestName(line.id))
+                line.name = line.single and first or (first .. " \194\187 " .. self:QuestName(line.id))
             end
             for _, id in ipairs(line.steps) do
                 local list = byQuest[id]

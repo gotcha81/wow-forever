@@ -41,12 +41,10 @@ SlashCmdList.CLEANFRAME = ns.Safe("slash command", function(msg)
         -- diagnostics: why buffs/debuffs show or not (run it in and out of combat).
         -- Kept in the saved settings (last 6 reports) so they can be read after /reload.
         local lines = ns.Frames:AuraReport()
-        local text = table.concat(lines, "
-")
+        local text = table.concat(lines, "\n")
         local log = ns.db.auraReports or {}
         ns.db.auraReports = log
-        table.insert(log, 1, date("%Y-%m-%d %H:%M:%S") .. "
-" .. text)
+        table.insert(log, 1, date("%Y-%m-%d %H:%M:%S") .. "\n" .. text)
         while #log > 6 do table.remove(log) end
         ns.ShowCopy("CleanFrame aura report (Ctrl+A, Ctrl+C to copy)", text)
     elseif cmd == "errors" then
