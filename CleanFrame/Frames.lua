@@ -457,6 +457,20 @@ end
 
 function F:UpdateAuras(f, sample)
     if not f.auras then return end
+    -- Normally the game draws the auras (NativeAuras.lua): they work in combat,
+    -- where addons can't read auras. The icons below are for test mode and for
+    -- clients without the game's aura frame.
+    local NA = ns.NativeAuras
+    if NA and not sample and NA:Update(f, IsEnemy(f.unit)) then
+        for _, kind in ipairs(F.AURA_KINDS) do
+            local box = f.auras[kind]
+            for i = 1, #box.icons do box.icons[i]:Hide(); box.icons[i].aura = nil end
+            box.count = 0
+            box.last = { at = GetTime(), combat = InCombatLockdown() and true or false, filter = "native", shown = 0 }
+        end
+        return
+    end
+    if NA then NA:Hide(f) end
     for _, kind in ipairs(F.AURA_KINDS) do
         local box = f.auras[kind]
         local d = ns.db.frames[f.unit][kind]
@@ -563,6 +577,9 @@ function F:AuraReport()
                     unit, kind, tostring(d.shown), tostring(box:IsShown()), tostring(box:IsVisible()),
                     last and ("%.1fs ago, in combat %s, filter %s, found %d"):format(
                         GetTime() - last.at, tostring(last.combat), tostring(last.filter), last.shown) or "never")
+            end
+            if ns.NativeAuras then
+                for _, l in ipairs(ns.NativeAuras:Report(f)) do out[#out + 1] = l end
             end
         end
     end
@@ -1350,6 +1367,8 @@ function F:Refresh()
             ApplyLayout(f)
             ApplyVisibility(f)
         end
+        -- the game's aura containers carry the aura settings: new ones if they changed
+        if ns.NativeAuras then ns.NativeAuras:BuildAll(frames) end
     end
     self:DrawAll()
 end
@@ -1591,6 +1610,8 @@ local function OnEvent(_, event, unit, castGUID, spellID)
     elseif event == "PLAYER_REGEN_ENABLED" then
         F.inCombat = false
         if layoutPending then F:Refresh() end
+        -- aura containers can only be made out of combat (e.g. after a /reload in a fight)
+        if ns.NativeAuras then ns.NativeAuras:BuildAll(frames); F:DrawAll() end
         F:Draw(frames.player)
     elseif event == "PLAYER_UPDATE_RESTING" then
         F:Draw(frames.player)
@@ -1604,8 +1625,11 @@ local function OnEvent(_, event, unit, castGUID, spellID)
             ns.Print("test mode ended: combat started.")
         end
     elseif event == "PLAYER_TARGET_CHANGED" then
+        -- a new unit behind the same unit token: the game's aura frames read it again
+        if ns.NativeAuras then ns.NativeAuras:Reread(frames.target); ns.NativeAuras:Reread(frames.targettarget) end
         F:Draw(frames.target); F:Draw(frames.targettarget)
     elseif event == "PLAYER_FOCUS_CHANGED" then
+        if ns.NativeAuras then ns.NativeAuras:Reread(frames.focus) end
         F:Draw(frames.focus)
     elseif event == "NAME_PLATE_UNIT_ADDED" or event == "NAME_PLATE_UNIT_REMOVED" then
         F:Draw(frames.target); F:Draw(frames.focus) -- numbers may now be readable (or not)
@@ -1620,9 +1644,15 @@ local function OnEvent(_, event, unit, castGUID, spellID)
         F:Draw(frames.player)
         F:UpdateCombo() -- combo points are your own power on this client
     elseif event == "UNIT_PET" then
-        if unit == "player" then F:Draw(frames.pet) end -- pet summoned, dismissed or mind control
+        if unit == "player" then -- pet summoned, dismissed or mind control
+            if ns.NativeAuras then ns.NativeAuras:Reread(frames.pet) end
+            F:Draw(frames.pet)
+        end
     elseif event == "UNIT_TARGET" then
-        if unit == "target" then F:Draw(frames.targettarget) end
+        if unit == "target" then
+            if ns.NativeAuras then ns.NativeAuras:Reread(frames.targettarget) end
+            F:Draw(frames.targettarget)
+        end
     elseif unit and frames[unit] then
         F:Draw(frames[unit])
     end

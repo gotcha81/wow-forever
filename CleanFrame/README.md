@@ -92,6 +92,9 @@ Every frame tab and the Global tab have the same settings, so each frame can be 
   - Debuffs on a **friendly** unit: dispellable only (the ones you can remove, default) or all.
   - Debuffs on an **enemy** unit: all (default) or only mine (the ones you cast).
   - Buffs: always all of them, on friendly and enemy units.
+  - The icons are drawn by the game's own aura frame, so they keep working in combat
+    (WoW Forever hides aura data from addons in combat). Aura settings changed during
+    a fight are applied when it ends.
 
 Sizes and positions can't change in combat (a game rule); they apply when combat ends.
 
