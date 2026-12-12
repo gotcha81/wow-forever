@@ -3,6 +3,8 @@
 A journal for **open-world quest chains** in WoW Forever, in the style of a dungeon
 journal: follow any chain from its first quest to its last. Quests that belong to
 no chain are listed too, as single quests.
+The window has a dungeon-journal look: dark stone frame, gold title band, brown
+pages and journal-style header bars, made only from the game's own textures.
 
 - **In progress**: chains you are on (a quest in your log, or the next quest ready to pick up).
 - **By zone**: every other chain, in the zone where it starts. Your zone is listed first.

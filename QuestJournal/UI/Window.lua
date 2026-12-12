@@ -13,6 +13,9 @@
 -- Quests that belong to no chain are listed the same way, as one-step entries.
 -- The map button on a step puts its start and finish on the world map and minimap.
 -- Top row: search box (chain name, quest names, zone), zone drop-down, faction.
+-- Look: dungeon-journal style (dark stone frame, brown title band and section bars
+-- with thin gold lines, brown list panel, flat dark controls), built from the
+-- game's own textures only; see the Theme block below.
 
 local ADDON_NAME, ns = ...
 
@@ -20,7 +23,7 @@ local W = { rows = {} }
 ns.Window = W
 
 local WIDTH, HEIGHT = 580, 620
-local ROW_WIDTH = WIDTH - 52
+local ROW_WIDTH = WIDTH - 66 -- frame edges, panel rim and scroll bar
 -- Drawn inline, right after the name of the quest (or chain) that rewards a key.
 local KEY_TAG = " |TInterface\\Icons\\INV_Misc_Key_03:14:14:0:0:64:64:5:59:5:59|t"
 local MAP_ICON = "Interface\\Icons\\INV_Misc_Map_01"
@@ -30,13 +33,68 @@ local MINUS = "Interface\\Buttons\\UI-MinusButton-Up"
 local HEIGHTS = { section = 24, chain = 22, expander = 18, step = 32, note = 20 }
 local INDENT = { section = 2, chain = 14, expander = 32, step = 32, note = 14 }
 
-local GOLD = "|cffffd100"
-local GREY = "|cff9d9d9d"
+-- Colours follow the dark-stone-and-gold look of a dungeon journal: gold titles,
+-- warm cream text and a muted parchment grey for secondary text.
+local GOLD = "|cffffd145"
+local GREY = "|cffb8ab94"
 local BLUE = "|cff4da6ff"
 local GREEN = "|cff40c040"
 local TEAL = "|cff33cccc"
 
 local FACTIONS = { "mine", "Horde", "Alliance", "Both" }
+
+---------------------------------------------------------------------------------------
+-- Theme: dungeon-journal style (dark stone, brown panels, thin gold lines)
+---------------------------------------------------------------------------------------
+-- Only the game's own built-in textures are used, tinted with the colours below.
+
+local WHITE = "Interface\\Buttons\\WHITE8X8"
+local THEME = {
+    gold     = { 1.00, 0.82, 0.27 },       -- titles, control text
+    cream    = { 1.00, 0.92, 0.72 },       -- normal text on dark
+    muted    = { 0.72, 0.67, 0.58 },       -- secondary text
+    band     = { 0.14, 0.10, 0.055, 0.96 }, -- title band and section bars
+    line     = { 0.68, 0.52, 0.20 },       -- thin gold hairlines
+    panel    = { 0.16, 0.12, 0.07, 0.96 },  -- the list panel
+    panelRim = { 0.47, 0.34, 0.16, 1 },
+    control  = { 0.12, 0.115, 0.105, 0.98 }, -- buttons, search box, drop-down
+    controlRim = { 0.48, 0.40, 0.27, 1 },
+}
+
+-- A thin box with the tooltip border: used for the list panel and every control.
+local function StyleBox(f, fill, rim)
+    f:SetBackdrop({ bgFile = WHITE, edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+                    edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
+    f:SetBackdropColor(unpack(fill))
+    f:SetBackdropBorderColor(unpack(rim))
+end
+
+-- A 1-pixel gold line along the top or bottom edge of `anchor`.
+local function HairLine(parent, anchor, edge, alpha)
+    local t = parent:CreateTexture(nil, "ARTWORK")
+    t:SetTexture(WHITE)
+    t:SetColorTexture(THEME.line[1], THEME.line[2], THEME.line[3], alpha)
+    t:SetHeight(1)
+    t:SetPoint(edge .. "LEFT", anchor, edge .. "LEFT", 0, 0)
+    t:SetPoint(edge .. "RIGHT", anchor, edge .. "RIGHT", 0, 0)
+    return t
+end
+
+-- A flat journal-style button: dark box, bronze rim, gold text, soft glow on hover.
+-- SetText works on it like on a normal button.
+local function JournalButton(parent, width, height)
+    local b = CreateFrame("Button", nil, parent, "BackdropTemplate")
+    b:SetSize(width, height)
+    StyleBox(b, THEME.control, THEME.controlRim)
+    b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+    local fs = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    fs:SetPoint("LEFT", 8, 0)
+    fs:SetPoint("RIGHT", -8, 0)
+    fs:SetWordWrap(false)
+    fs:SetTextColor(unpack(THEME.gold))
+    b:SetFontString(fs)
+    return b
+end
 
 ---------------------------------------------------------------------------------------
 -- Helpers
@@ -136,11 +194,11 @@ function W:Create()
     f:SetFrameStrata("HIGH")
     f:SetToplevel(true)
     f:SetClampedToScreen(true)
-    f:SetBackdrop({ bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
-                    edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 16,
-                    insets = { left = 4, right = 4, top = 4, bottom = 4 } })
-    f:SetBackdropColor(0.10, 0.07, 0.04, 0.95)
-    f:SetBackdropBorderColor(0.85, 0.68, 0.30, 1)
+    -- Dark stone with the dialog box border, like a dungeon journal.
+    f:SetBackdrop({ bgFile = "Interface\\FrameGeneral\\UI-Background-Rock",
+                    edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border", edgeSize = 24,
+                    tile = true, tileSize = 16, insets = { left = 6, right = 6, top = 6, bottom = 6 } })
+    f:SetBackdropColor(0.045, 0.042, 0.037, 0.99)
     f:EnableMouse(true)
     f:SetMovable(true)
     f:RegisterForDrag("LeftButton")
@@ -155,51 +213,92 @@ function W:Create()
     f:Hide()
     tinsert(UISpecialFrames, "QuestJournalFrame") -- Esc closes it
 
+    -- Title band: dark brown strip with a thin gold line above and below.
+    local band = f:CreateTexture(nil, "BACKGROUND", nil, 1)
+    band:SetColorTexture(unpack(THEME.band))
+    band:SetPoint("TOPLEFT", 12, -10)
+    band:SetPoint("TOPRIGHT", -12, -10)
+    band:SetHeight(34)
+    HairLine(f, band, "TOP", 0.65)
+    HairLine(f, band, "BOTTOM", 0.45)
+
+    -- Round "portrait" book icon at the left of the band (plain square if masks are missing).
     local icon = f:CreateTexture(nil, "ARTWORK")
     icon:SetSize(28, 28)
-    icon:SetPoint("TOPLEFT", 12, -10)
+    icon:SetPoint("LEFT", band, "LEFT", 6, 0)
     icon:SetTexture("Interface\\Icons\\INV_Misc_Book_11")
+    pcall(icon.SetMask, icon, "Interface\\CharacterFrame\\TempPortraitAlphaMask")
 
     local title = f:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-    title:SetPoint("LEFT", icon, "RIGHT", 8, 0)
+    title:SetPoint("CENTER", band, "CENTER", 0, 0)
+    title:SetTextColor(0.96, 0.79, 0.25)
     title:SetText("Quest Journal")
 
     local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
-    close:SetPoint("TOPRIGHT", -2, -2)
+    close:SetPoint("TOPRIGHT", -3, -3)
 
-    -- One slim row: search box, zone drop-down, faction button.
-    local okBox, box = pcall(CreateFrame, "EditBox", "QuestJournalSearchBox", f, "SearchBoxTemplate")
-    if not okBox then box = CreateFrame("EditBox", "QuestJournalSearchBox", f, "InputBoxTemplate") end
-    box:SetSize(250, 20)
-    box:SetPoint("TOPLEFT", 20, -46)
+    -- Chain count, at the right end of the title band.
+    self.info = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    self.info:SetPoint("RIGHT", band, "RIGHT", -28, 0)
+    self.info:SetJustifyH("RIGHT")
+    self.info:SetTextColor(unpack(THEME.muted))
+
+    -- One slim row under the band: search box, zone drop-down, faction button.
+    -- The search box is our own dark box (not SearchBoxTemplate) so it matches the
+    -- rest; it has a "Search..." hint and a small x to clear it.
+    local holder = CreateFrame("Frame", nil, f, "BackdropTemplate")
+    holder:SetSize(230, 24)
+    holder:SetPoint("TOPLEFT", 16, -52)
+    StyleBox(holder, THEME.control, THEME.controlRim)
+    local box = CreateFrame("EditBox", "QuestJournalSearchBox", holder)
+    box:SetPoint("TOPLEFT", 8, -2)
+    box:SetPoint("BOTTOMRIGHT", -22, 2)
+    box:SetFontObject("GameFontHighlightSmall")
+    box:SetTextColor(unpack(THEME.cream))
     box:SetAutoFocus(false)
-    if not okBox then
-        local hint = box:CreateFontString(nil, "OVERLAY", "GameFontDisable")
-        hint:SetPoint("LEFT", 2, 0)
-        hint:SetText("Search")
-        box.hint = hint
-    end
-    box:HookScript("OnTextChanged", ns.Safe("search", function(b)
+    local hint = box:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    hint:SetPoint("LEFT", 0, 0)
+    hint:SetTextColor(unpack(THEME.muted))
+    hint:SetText("Search...")
+    box.hint = hint
+    local clear = CreateFrame("Button", nil, holder)
+    clear:SetSize(16, 16)
+    clear:SetPoint("RIGHT", -4, 0)
+    local x = clear:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    x:SetPoint("CENTER", 0, 1)
+    x:SetTextColor(unpack(THEME.muted))
+    x:SetText("x")
+    clear:SetFontString(x)
+    clear:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
+    clear:Hide()
+    clear:SetScript("OnClick", function() box:SetText(""); box:ClearFocus() end)
+    box:SetScript("OnTextChanged", ns.Safe("search", function(b)
         local text = (b:GetText() or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
-        if b.hint then b.hint:SetShown(text == "") end
+        b.hint:SetShown(b:GetText() == "")
+        clear:SetShown(b:GetText() ~= "")
         if text ~= W.search then
             W.search = text
             W:Update()
         end
     end))
-    box:HookScript("OnEscapePressed", function(b) b:ClearFocus() end)
-    box:HookScript("OnEnterPressed", function(b) b:ClearFocus() end)
+    box:SetScript("OnEscapePressed", function(b) b:ClearFocus() end)
+    box:SetScript("OnEnterPressed", function(b) b:ClearFocus() end)
     self.searchBox = box
 
-    local zone = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-    zone:SetSize(170, 22)
-    zone:SetPoint("LEFT", box, "RIGHT", 10, 0)
+    -- Zone drop-down button, with a small down arrow like the journal's selectors.
+    local zone = JournalButton(f, 170, 24)
+    zone:SetPoint("LEFT", holder, "RIGHT", 8, 0)
+    zone:GetFontString():SetPoint("RIGHT", -20, 0)
+    local caret = zone:CreateTexture(nil, "OVERLAY")
+    caret:SetTexture("Interface\\Buttons\\Arrow-Down-Up")
+    caret:SetSize(12, 12)
+    caret:SetPoint("RIGHT", -7, -3)
     zone:SetScript("OnClick", ns.Safe("zone menu", function() W:ToggleZoneMenu() end))
     self.zoneButton = zone
 
     -- Faction filter: click to go round yours / Horde / Alliance / both.
-    local faction = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-    faction:SetSize(100, 22)
+    local faction = JournalButton(f, 100, 24)
+    faction:GetFontString():SetJustifyH("CENTER")
     faction:SetPoint("LEFT", zone, "RIGHT", 6, 0)
     faction:SetScript("OnClick", ns.Safe("faction", function()
         local cur = 1
@@ -217,13 +316,22 @@ function W:Create()
     faction:SetScript("OnLeave", GameTooltip_Hide)
     self.factionButton = faction
 
-    self.info = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    self.info:SetPoint("RIGHT", close, "LEFT", -6, 0)
-    self.info:SetJustifyH("RIGHT")
+    -- The list sits on a brown "page" panel with a bronze rim.
+    local panel = CreateFrame("Frame", nil, f, "BackdropTemplate")
+    panel:SetPoint("TOPLEFT", 14, -84)
+    panel:SetPoint("BOTTOMRIGHT", -14, 14)
+    StyleBox(panel, THEME.panel, THEME.panelRim)
+    -- A faint parchment wash over the panel, like the journal's pages.
+    local wash = panel:CreateTexture(nil, "BACKGROUND", nil, 2)
+    wash:SetPoint("TOPLEFT", 3, -3)
+    wash:SetPoint("BOTTOMRIGHT", -3, 3)
+    wash:SetTexture("Interface\\QuestFrame\\QuestBG")
+    wash:SetVertexColor(1, 0.96, 0.84)
+    wash:SetAlpha(0.10)
 
-    local scroll = CreateFrame("ScrollFrame", "QuestJournalScroll", f, "UIPanelScrollFrameTemplate")
-    scroll:SetPoint("TOPLEFT", 12, -74)
-    scroll:SetPoint("BOTTOMRIGHT", -32, 12)
+    local scroll = CreateFrame("ScrollFrame", "QuestJournalScroll", panel, "UIPanelScrollFrameTemplate")
+    scroll:SetPoint("TOPLEFT", 6, -6)
+    scroll:SetPoint("BOTTOMRIGHT", -26, 6)
     local content = CreateFrame("Frame", nil, scroll)
     content:SetSize(ROW_WIDTH, 1)
     scroll:SetScrollChild(content)
@@ -266,11 +374,7 @@ function W:ToggleZoneMenu()
         menu:SetFrameStrata("DIALOG")
         menu:SetSize(210, 320)
         menu:SetPoint("TOPLEFT", self.zoneButton, "BOTTOMLEFT", 0, -2)
-        menu:SetBackdrop({ bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
-                           edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 14,
-                           insets = { left = 3, right = 3, top = 3, bottom = 3 } })
-        menu:SetBackdropColor(0.06, 0.04, 0.02, 0.98)
-        menu:SetBackdropBorderColor(0.85, 0.68, 0.30, 1)
+        StyleBox(menu, { 0.055, 0.05, 0.043, 0.99 }, { 0.57, 0.43, 0.20, 1 })
         menu:EnableMouse(true)
         local scroll = CreateFrame("ScrollFrame", nil, menu, "UIPanelScrollFrameTemplate")
         scroll:SetPoint("TOPLEFT", 6, -6)
@@ -296,6 +400,7 @@ function W:ToggleZoneMenu()
             b.text:SetPoint("RIGHT", -4, 0)
             b.text:SetJustifyH("LEFT")
             b.text:SetWordWrap(false)
+            b.text:SetTextColor(0.95, 0.83, 0.53)
             b:SetScript("OnClick", ns.Safe("zone pick", function(btn)
                 W.zone = btn.zone or nil
                 menu:Hide()
@@ -361,6 +466,22 @@ function W:GetRow(i)
     row:SetWidth(ROW_WIDTH)
     row:EnableMouse(true) -- for the tooltips; the row itself is not a button
 
+    -- Section rows sit on a brown bar with a gold line under it (journal header).
+    row.bar = row:CreateTexture(nil, "BACKGROUND")
+    row.bar:SetColorTexture(unpack(THEME.band))
+    row.bar:SetPoint("TOPLEFT", 0, -1)
+    row.bar:SetPoint("BOTTOMRIGHT", 0, 1)
+    row.barLine = HairLine(row, row.bar, "BOTTOM", 0.55)
+
+    -- Soft glow while the mouse is over a chain or quest row. A plain Frame has no
+    -- HIGHLIGHT layer, so it is shown from OnEnter / OnLeave.
+    row.glow = row:CreateTexture(nil, "BACKGROUND", nil, 1)
+    row.glow:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
+    row.glow:SetBlendMode("ADD")
+    row.glow:SetAlpha(0.45)
+    row.glow:SetAllPoints()
+    row.glow:Hide()
+
     row.toggle = CreateFrame("Button", nil, row)
     row.toggle:SetSize(16, 16)
     row.toggle.tex = row.toggle:CreateTexture(nil, "ARTWORK")
@@ -378,7 +499,7 @@ function W:GetRow(i)
     row.sub = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     row.sub:SetJustifyH("LEFT")
     row.sub:SetWordWrap(false)
-    row.sub:SetTextColor(0.62, 0.62, 0.62)
+    row.sub:SetTextColor(unpack(THEME.muted))
 
     row.map = CreateFrame("Button", nil, row)
     row.map:SetSize(18, 18)
@@ -398,8 +519,15 @@ function W:GetRow(i)
     end))
     row.map:SetScript("OnLeave", GameTooltip_Hide)
 
-    row:SetScript("OnEnter", ns.Safe("row tooltip", RowTooltip))
-    row:SetScript("OnLeave", GameTooltip_Hide)
+    row:SetScript("OnEnter", ns.Safe("row tooltip", function(r)
+        local t = r.data and r.data.type
+        r.glow:SetShown(t == "chain" or t == "step")
+        RowTooltip(r)
+    end))
+    row:SetScript("OnLeave", function(r)
+        r.glow:Hide()
+        GameTooltip_Hide()
+    end)
     self.rows[i] = row
     return row
 end
@@ -411,8 +539,17 @@ function W:Layout(row, d)
     row.text:ClearAllPoints(); row.right:ClearAllPoints(); row.sub:ClearAllPoints()
     row.text:SetFontObject(d.type == "section" and "GameFontNormalLarge" or
                            d.type == "expander" and "GameFontHighlightSmall" or "GameFontNormal")
+    -- Gold for section headers, warm cream for everything else (inline colour codes
+    -- in the text still win).
+    if d.type == "section" then row.text:SetTextColor(1.00, 0.78, 0.20)
+    else row.text:SetTextColor(unpack(THEME.cream)) end
+    row.right:SetTextColor(unpack(d.type == "section" and THEME.muted or THEME.cream))
+    local isSection = d.type == "section"
+    row.bar:SetShown(isSection)
+    row.barLine:SetShown(isSection)
+    row.glow:Hide()
 
-    local x = indent
+    local x = indent + (isSection and 4 or 0)
     if d.type == "chain" or d.type == "expander" or (d.type == "section" and not d.locked) then
         row.toggle.tex:SetTexture(d.open and MINUS or PLUS)
         row.toggle:ClearAllPoints()
