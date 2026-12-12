@@ -321,13 +321,8 @@ function W:Create()
     panel:SetPoint("TOPLEFT", 14, -84)
     panel:SetPoint("BOTTOMRIGHT", -14, 14)
     StyleBox(panel, THEME.panel, THEME.panelRim)
-    -- A faint parchment wash over the panel, like the journal's pages.
-    local wash = panel:CreateTexture(nil, "BACKGROUND", nil, 2)
-    wash:SetPoint("TOPLEFT", 3, -3)
-    wash:SetPoint("BOTTOMRIGHT", -3, 3)
-    wash:SetTexture("Interface\\QuestFrame\\QuestBG")
-    wash:SetVertexColor(1, 0.96, 0.84)
-    wash:SetAlpha(0.10)
+    -- No parchment wash here: QuestBG does not fill the panel evenly and showed as a
+    -- lighter block behind the list (removed in 0.5.1 at the user's request).
 
     local scroll = CreateFrame("ScrollFrame", "QuestJournalScroll", panel, "UIPanelScrollFrameTemplate")
     scroll:SetPoint("TOPLEFT", 6, -6)
