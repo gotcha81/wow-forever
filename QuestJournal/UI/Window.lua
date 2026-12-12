@@ -637,6 +637,38 @@ end
 -- Tooltips
 ---------------------------------------------------------------------------------------
 
+-- Your status for step i of a chain, as coloured text for a tooltip. Uses the same
+-- rules as the step rows: "Completed" also covers a done alternative quest and an
+-- optional breadcrumb you are already past.
+local function StatusText(line, i)
+    local C = ns.Chains
+    local id = line.steps[i]
+    if C:StepDone(line, id, i) then return GREEN .. "Completed|r" end
+    if C.IsReady(id) then return GREEN .. "Ready to turn in|r" end
+    if C.InLog(id) then return BLUE .. "On quest|r" end
+    return GREY .. "Not done|r"
+end
+
+-- While the search box has text, a chain's tooltip lists the quests of that chain
+-- whose names match the search, each with your status. Search results stay closed,
+-- so this tells you whether you already did the quest you looked for without
+-- opening the chain. Nothing is added when only the chain's zone matched.
+local function AddSearchMatches(line)
+    if W.search == "" then return end
+    local C = ns.Chains
+    local header = false
+    for i, id in ipairs(line.steps) do
+        local name = C:QuestName(id)
+        if name:lower():find(W.search, 1, true) then
+            if not header then
+                GameTooltip:AddLine("Matching your search:", 1, 0.82, 0)
+                header = true
+            end
+            GameTooltip:AddDoubleLine("  " .. name, StatusText(line, i), 1, 1, 1)
+        end
+    end
+end
+
 local function AddRewards(line, id)
     local items = ns.Chains:RewardItems(line, id)
     local any = false
@@ -667,6 +699,9 @@ function W:ShowTooltip(row)
         GameTooltip:SetText(line.name, 1, 0.82, 0)
         GameTooltip:AddLine(("%s, %s"):format(line.single and "Single quest (not part of a chain)" or (#line.steps .. " quests"),
             line.side == "Both" and "both factions" or line.side .. " only"), 0.8, 0.8, 0.8)
+        -- A single quest is its own search result: show its status right away.
+        if line.single then GameTooltip:AddLine("Status: " .. StatusText(line, 1), 1, 1, 1) end
+        if not line.single then AddSearchMatches(line) end
         local first = line.steps[1]
         if not line.single then GameTooltip:AddLine("Starts with: " .. C:QuestName(first), 1, 1, 1, true) end
         if D.questie then
@@ -688,6 +723,7 @@ function W:ShowTooltip(row)
     local level, scales = C:QuestLevel(id)
     GameTooltip:SetText(C:QuestName(id), 1, 1, 1)
     GameTooltip:AddLine(("Step %d of %d in %s"):format(d.index, #line.steps, line.name), 0.8, 0.8, 0.8, true)
+    GameTooltip:AddLine("Status: " .. StatusText(line, d.index), 1, 1, 1)
     GameTooltip:AddLine(("Level %s%s, needs level %d"):format(level or "?", scales and " (scales)" or "", C:RequiredLevel(id)), 0.8, 0.8, 0.8)
     if line.dungeonOf[id] then GameTooltip:AddLine("Done inside " .. line.dungeonOf[id], 0.2, 0.8, 0.8) end
     if line.optional[id] then GameTooltip:AddLine("Optional: it only sends you on to the next quest.", 0.6, 0.6, 0.6, true) end

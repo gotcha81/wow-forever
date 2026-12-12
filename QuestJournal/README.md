@@ -23,6 +23,8 @@ see its objectives, the quest giver, where to hand it in, and its rewards.
 - **Map button**: marks where the quest starts (S) and where you hand it in (E) on
   the world map and minimap. Click it again, right-click a pin, or type `/qj clear` to remove them.
 - **Search**: finds chains by chain name, any quest name in the chain, or zone.
+  Hover a search result to see whether you have already completed the quests that match
+  (Completed / Ready to turn in / On quest / Not done). Every quest tooltip shows its status too.
 - **Zone drop-down**: show one zone only, or all zones.
 - **Faction button**: shows chains for your faction, Horde, Alliance, or both.
 
