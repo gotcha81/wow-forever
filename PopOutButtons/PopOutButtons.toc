@@ -1,0 +1,22 @@
+## Interface: 16001
+## Title: PopOut Buttons
+## Notes: Turn any slot on the game's action bars into a pop-out button that opens a row of spells, items, toys, mounts or macros (e.g. all mage teleports). /pob
+## Author: gotcha81
+## Version: 0.1.0
+## IconTexture: Interface\Icons\Spell_Arcane_TeleportOrgrimmar
+## SavedVariables: PopOutButtonsDB
+## SavedVariablesPerCharacter: PopOutButtonsCharDB
+## AddonCompartmentFunc: PopOutButtons_OnAddonCompartmentClick
+## AddonCompartmentFuncOnEnter: PopOutButtons_OnAddonCompartmentEnter
+## AddonCompartmentFuncOnLeave: PopOutButtons_OnAddonCompartmentLeave
+## X-License: MIT
+## X-Website: https://github.com/gotcha81/wow-forever
+
+Core.lua
+Slots.lua
+Entries.lua
+Buttons.lua
+SlotMenu.lua
+IconPicker.lua
+Editor.lua
+Commands.lua
