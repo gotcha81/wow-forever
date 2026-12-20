@@ -369,23 +369,27 @@ end
 -- The buttons a pop-out shows: sets expanded into their spells, duplicates removed.
 -- Hand-picked entries are kept even if unusable (shown greyed out); sets only give
 -- spells you know.
+-- Returns the list, plus a second list: for each button, the position in `entries` it
+-- came from (several buttons share one position when they come from a set). Dragging
+-- a button in the row uses that to move or remove the right saved entry.
 function E:Expand(entries)
-    local out, seen = {}, {}
-    local function Add(e)
+    local out, from, seen = {}, {}, {}
+    local function Add(e, index)
         local k = self:Key(e)
         if not seen[k] then
             seen[k] = true
             out[#out + 1] = e
+            from[#from + 1] = index
         end
     end
-    for _, e in ipairs(entries or {}) do
+    for index, e in ipairs(entries or {}) do
         if e.kind == "set" then
-            for _, s in ipairs(self:SetSpells(e.id)) do Add({ kind = "spell", id = s.id }) end
+            for _, s in ipairs(self:SetSpells(e.id)) do Add({ kind = "spell", id = s.id }, index) end
         else
-            Add(e)
+            Add(e, index)
         end
     end
-    return out
+    return out, from
 end
 
 -- Is a saved entry well formed? (Saved data could have been edited by hand.)

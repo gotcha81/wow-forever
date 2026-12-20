@@ -2,7 +2,7 @@
 ## Title: PopOut Buttons
 ## Notes: Turn any slot on the game's action bars into a pop-out button that opens a row of spells, items, toys, mounts or macros (e.g. all mage teleports). /pob
 ## Author: gotcha81
-## Version: 0.1.1
+## Version: 0.2.0
 ## IconTexture: Interface\Icons\Spell_Arcane_TeleportOrgrimmar
 ## SavedVariables: PopOutButtonsDB
 ## SavedVariablesPerCharacter: PopOutButtonsCharDB

@@ -518,6 +518,12 @@ function Ed:Changed(slot)
     if frame and frame:IsShown() then self:Render() end
 end
 
+-- Two slots swapped their pop-outs (Shift+drag on the bar): keep editing the same one.
+function Ed:Moved(a, b)
+    if selected == a then selected = b elseif selected == b then selected = a end
+    self:Changed()
+end
+
 -- Ask, then remove the pop-out on a slot.
 function Ed:ConfirmRemove(slot)
     if not frame then Create() end

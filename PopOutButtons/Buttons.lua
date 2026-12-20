@@ -154,6 +154,7 @@ local function MainOnEnter(main)
     end
     GameTooltip:AddLine("Click: open / close", 0.6, 0.8, 1)
     GameTooltip:AddLine("Drag something here: add it", 0.6, 0.8, 1)
+    GameTooltip:AddLine("Shift+drag: move the pop-out to another slot", 0.6, 0.8, 1)
     GameTooltip:AddLine("Shift+Alt right-click: edit or remove", 0.6, 0.8, 1)
     GameTooltip:Show()
 end
@@ -223,6 +224,210 @@ local TOGGLE_SNIPPET = [=[
 local CLOSE_PRE = [=[ if not down then return nil, "close" end ]=]
 local CLOSE_POST = [=[ owner:GetFrameRef("flyout"):Hide() ]=]
 
+---------------------------------------------------------------------------------------
+-- Moving things with the mouse, the same way as on the game's own bars: drag with the
+-- left button while holding the game's "pick up action" key (Shift by default), or
+-- without a key when the game's "Lock Action Bars" option is off. Out of combat only.
+--   * the pop-out button: drop it on another action bar slot to move the pop-out there
+--     (if that slot has a pop-out too, the two swap places).
+--   * a button in the open row: drop it on another button in a row to move it there
+--     (also into another pop-out), on another pop-out button to add it at the end of
+--     that one, or on empty ground (the game world) to remove it.
+-- A button that comes from a set (e.g. "Mage teleports") stands for the whole set: it
+-- moves or removes the set.
+-- This is our own drag (an icon that follows the mouse), not the game's cursor, because
+-- a pop-out isn't something the game's cursor can hold.
+---------------------------------------------------------------------------------------
+
+local dragging -- nil, { kind = "pop", slot = s } or { kind = "entry", slot = s, index = i }
+local ghost    -- the icon that follows the mouse while dragging
+
+-- May the user pick things up right now? (Same rule as the game's action bars.)
+local function PickupAllowed()
+    local locked = true
+    if GetCVarBool then
+        local ok, value = pcall(GetCVarBool, "lockActionBars")
+        if ok and value ~= nil then locked = value end
+    end
+    return not locked or (IsModifiedClick and IsModifiedClick("PICKUPACTION")) or false
+end
+
+local function ShowGhost(icon)
+    if not ghost then
+        ghost = CreateFrame("Frame", nil, UIParent)
+        ghost:SetSize(36, 36)
+        ghost:SetFrameStrata("TOOLTIP")
+        ghost:EnableMouse(false)
+        ghost:SetAlpha(0.85)
+        ghost.tex = ghost:CreateTexture(nil, "ARTWORK")
+        ghost.tex:SetAllPoints()
+        ghost:SetScript("OnUpdate", function(self)
+            local x, y = GetCursorPosition()
+            local scale = UIParent:GetEffectiveScale()
+            self:ClearAllPoints()
+            self:SetPoint("CENTER", UIParent, "BOTTOMLEFT", x / scale, y / scale)
+        end)
+    end
+    ghost.tex:SetTexture(icon)
+    ghost:Show()
+end
+
+local function EndDrag()
+    dragging = nil
+    if ghost then ghost:Hide() end
+end
+
+-- Is the mouse inside a frame's rectangle? Works on hidden frames too (the game hides
+-- empty action bar slots on some settings, and they are still valid drop targets).
+local function CursorOver(frame)
+    local left, bottom, width, height = frame:GetRect()
+    if not left then return false end
+    local scale = frame:GetEffectiveScale()
+    local x, y = GetCursorPosition()
+    x, y = x / scale, y / scale
+    return x >= left and x <= left + width and y >= bottom and y <= bottom + height
+end
+
+-- The action bar slot under the mouse (only slots on a visible bar), or nil.
+local function SlotUnderCursor()
+    for _, slot in ipairs(ns.Slots:AllExisting()) do
+        local blizz = ns.Slots:Button(slot)
+        local bar = blizz:GetParent()
+        if (blizz:IsVisible() or (bar and bar:IsVisible())) and CursorOver(blizz) then return slot end
+    end
+end
+
+-- The shown row button under the mouse (in any pop-out), or nil.
+local function RowButtonUnderCursor()
+    for _, p in pairs(B.pops) do
+        if p.flyout:IsVisible() then
+            for _, b in ipairs(p.buttons) do
+                if b:IsShown() and b.from and CursorOver(b) then return b end
+            end
+        end
+    end
+end
+
+-- Did the drop land on the game world (no UI frame under the mouse)?
+local function OverWorld()
+    local focus
+    if GetMouseFoci then focus = GetMouseFoci()[1]
+    elseif GetMouseFocus then focus = GetMouseFocus() end
+    return focus == nil or focus == WorldFrame
+end
+
+-- Save and show a change to the pop-outs on these slots.
+local function Changed(...)
+    for i = 1, select("#", ...) do
+        local slot = select(i, ...)
+        if slot then B:Refresh(slot) end
+    end
+    if ns.Editor then ns.Editor:Changed() end
+end
+
+-- Move the pop-out on slot `from` to slot `to` (swap if `to` has one too).
+function B:MoveTo(from, to)
+    if from == to then return end
+    local pops = ns.char.popouts
+    if self.pops[from] then self.pops[from].flyout:Hide() end
+    if self.pops[to] then self.pops[to].flyout:Hide() end
+    pops[from], pops[to] = pops[to], pops[from]
+    if ns.Editor then ns.Editor:Moved(from, to) end
+    Changed(from, to)
+    ns.Print(("pop-out moved to %s%s."):format(ns.Slots:Label(to), pops[from] and " (swapped)" or ""))
+end
+
+-- Is an entry like `e` already in the pop-out on `slot`?
+local function HasEntry(slot, e)
+    local key = E:Key(e)
+    for _, old in ipairs(ns.char.popouts[slot].entries) do
+        if E:Key(old) == key then return true end
+    end
+    return false
+end
+
+-- Drop of a row button: work out what it landed on and do it.
+local function DropEntry(d)
+    local def = ns.char.popouts[d.slot]
+    local e = def and def.entries[d.index]
+    if not e then return end
+    local target = RowButtonUnderCursor()
+    local targetMain
+    if not target then
+        for slot, p in pairs(B.pops) do
+            if slot ~= d.slot and p.main:IsVisible() and ns.char.popouts[slot] and CursorOver(p.main) then targetMain = slot end
+        end
+    end
+
+    if target and target.slot == d.slot then
+        -- Reorder in the same pop-out: take it out, put it in at the target's place.
+        if target.from == d.index then return end
+        table.remove(def.entries, d.index)
+        table.insert(def.entries, math.min(target.from, #def.entries + 1), e)
+        Changed(d.slot)
+    elseif target or targetMain then
+        -- Into another pop-out.
+        local toSlot = target and target.slot or targetMain
+        if HasEntry(toSlot, e) then
+            ns.Print(E:Name(e) .. " is already in that pop-out.")
+            return
+        end
+        local toEntries = ns.char.popouts[toSlot].entries
+        table.remove(def.entries, d.index)
+        table.insert(toEntries, target and math.min(target.from, #toEntries + 1) or #toEntries + 1, e)
+        Changed(d.slot, toSlot)
+        ns.Print(("%s moved to %s."):format(E:Name(e), ns.Slots:Label(toSlot)))
+    elseif OverWorld() then
+        table.remove(def.entries, d.index)
+        Changed(d.slot)
+        ns.Print(("%s removed from the pop-out."):format(E:Name(e)))
+    end
+end
+
+local function OnDragStart(self)
+    if not PickupAllowed() then return end
+    if InCombatLockdown() then
+        ns.Print("pop-outs can't be moved in combat.")
+        return
+    end
+    if self.from then -- a row button
+        local def = ns.char.popouts[self.slot]
+        local e = def and def.entries[self.from]
+        if not e then return end
+        dragging = { kind = "entry", slot = self.slot, index = self.from }
+        ShowGhost(E:Icon(e))
+    else              -- a pop-out button
+        if not ns.char.popouts[self.slot] then return end
+        B.pops[self.slot].flyout:Hide()
+        dragging = { kind = "pop", slot = self.slot }
+        ShowGhost(self.icon:GetTexture())
+    end
+    GameTooltip:Hide()
+end
+
+local function OnDragStop()
+    local d = dragging
+    EndDrag()
+    if not d then return end
+    if InCombatLockdown() then
+        ns.Print("pop-outs can't be moved in combat.")
+        return
+    end
+    if d.kind == "pop" then
+        local to = SlotUnderCursor()
+        if to and to ~= d.slot then B:MoveTo(d.slot, to) end
+    else
+        DropEntry(d)
+    end
+end
+
+-- Let a pop-out button or row button be dragged (called once, when it is created).
+local function EnableDrag(button)
+    button:RegisterForDrag("LeftButton")
+    button:SetScript("OnDragStart", ns.Safe("drag start", OnDragStart))
+    button:SetScript("OnDragStop", ns.Safe("drag drop", OnDragStop))
+end
+
 local function CreatePop(slot)
     local blizz = ns.Slots:Button(slot)
     if not blizz then return nil end
@@ -237,6 +442,7 @@ local function CreatePop(slot)
     main:SetScript("OnEnter", MainOnEnter)
     main:SetScript("OnLeave", HideTooltip)
     main:SetScript("OnReceiveDrag", MainOnReceiveDrag)
+    EnableDrag(main)
     main:HookScript("OnMouseUp", function(self)
         if GetCursorInfo() then MainOnReceiveDrag(self) end
     end)
@@ -273,6 +479,8 @@ local function GetButton(p, i)
     b:SetScript("OnEnter", ButtonOnEnter)
     b:SetScript("OnLeave", HideTooltip)
     b:SetScript("PostClick", function(self) self:SetChecked(false) end)
+    b.slot = p.slot
+    EnableDrag(b)
     if b.HotKey then b.HotKey:SetText("") end
     if b.Name then b.Name:SetText("") end
     SecureHandlerWrapScript(b, "OnClick", p.main, CLOSE_PRE, CLOSE_POST)
@@ -309,11 +517,12 @@ local function Layout(p, def)
     if not size or size < 10 then size = blizz:GetWidth() or 45 end
     if size < 10 then size = 45 end
 
-    local entries = E:Expand(def.entries)
+    local entries, from = E:Expand(def.entries)
     local prev
     for i, e in ipairs(entries) do
         local b = GetButton(p, i)
         b.entry = e
+        b.from = from[i] -- position in def.entries (for dragging)
         E:ApplyAttributes(b, e)
         b.icon:SetTexture(E:Icon(e))
         b:SetSize(size, size)
@@ -335,7 +544,7 @@ local function Layout(p, def)
     -- Hide (and disarm) buttons left over from a longer list.
     for i = #entries + 1, #p.buttons do
         local b = p.buttons[i]
-        b.entry = nil
+        b.entry, b.from = nil, nil
         E:ApplyAttributes(b, nil)
         b:Hide()
     end

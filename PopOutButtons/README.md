@@ -34,6 +34,22 @@ Shift+Alt right-click the slot again to **edit** or **remove** the pop-out.
 - Everything works **in combat**. Changes made in combat (new entries, new icon, spells
   learned) show as soon as combat ends; that is a game rule for action buttons.
 
+## Moving things
+
+Same as on the game's own bars: hold **Shift** (the game's "pick up action" key) and drag
+with the left mouse button. If you turned off *Lock Action Bars*, no key is needed. Out of
+combat only.
+
+- **Drag the pop-out button** onto another action bar slot to move the pop-out there. If
+  that slot has a pop-out too, the two swap places.
+- **Open the row and drag one of its buttons**:
+  - onto another button in the row: it moves to that place;
+  - onto a button in another pop-out's row, or onto another pop-out button: it moves into
+    that pop-out;
+  - onto empty ground (the game world): it is removed.
+- A button that comes from a **set** (for example *Mage teleports*) stands for the whole
+  set: it moves or removes the set.
+
 ## Notes
 
 - Pop-outs are saved **per character**: bars and spells differ per character.
