@@ -19,7 +19,7 @@
 -- Secure frames can't be deleted: a removed pop-out's frames are hidden and kept for
 -- reuse if a pop-out is made on the same slot again.
 
-local _, ns = ...
+local ADDON_NAME, ns = ...
 local B = {}
 ns.Buttons = B
 
@@ -33,38 +33,36 @@ local DIRECTIONS = { UP = true, DOWN = true, LEFT = true, RIGHT = true }
 
 ---------------------------------------------------------------------------------------
 -- Flyout arrow (the small triangle on the edge of the main button, like the game's
--- own flyout buttons). The art points up; other directions turn the texture by
--- swapping its corner coordinates (8-value SetTexCoord), so it is never stretched.
+-- own flyout buttons). Our own art, Media/Arrow.tga (made by tools/make_arrow_texture.py):
+-- a gold triangle pointing up. 0.1.0 used the game's flyout arrow atlas, but on Forever
+-- it came out as a big triangle over the whole icon. Other directions turn the texture
+-- by swapping its corner coordinates (8-value SetTexCoord), so it is never stretched.
 ---------------------------------------------------------------------------------------
 
-local function ArrowArt()
-    local info = C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo("UI-HUD-ActionBar-Flyout")
-    local file = info and (info.file or info.filename)
-    if file then return file, info.leftTexCoord, info.rightTexCoord, info.topTexCoord, info.bottomTexCoord end
-    return "Interface\\Buttons\\ActionBarFlyoutButton", 0.625, 0.984375, 0.7421875, 0.828125
-end
+local ARROW = "Interface\\AddOns\\" .. ADDON_NAME .. "\\Media\\Arrow"
+local ARROW_LONG, ARROW_SHORT = 12, 6 -- pixels; the art is 2:1
+local ARROW_INSET = 1                 -- how far inside the button edge the arrow sits
 
 -- Point the arrow `dir` and place it on that edge of the main button.
 local function PlaceArrow(arrow, main, dir)
-    local file, l, r, t, b = ArrowArt()
-    arrow:SetTexture(file)
+    arrow:SetTexture(ARROW)
     arrow:ClearAllPoints()
     if dir == "UP" then
-        arrow:SetSize(18, 9)
-        arrow:SetTexCoord(l, t, l, b, r, t, r, b)
-        arrow:SetPoint("CENTER", main, "TOP", 0, -2)
+        arrow:SetSize(ARROW_LONG, ARROW_SHORT)
+        arrow:SetTexCoord(0, 0, 0, 1, 1, 0, 1, 1)
+        arrow:SetPoint("TOP", main, "TOP", 0, -ARROW_INSET)
     elseif dir == "DOWN" then
-        arrow:SetSize(18, 9)
-        arrow:SetTexCoord(r, b, r, t, l, b, l, t)
-        arrow:SetPoint("CENTER", main, "BOTTOM", 0, 2)
+        arrow:SetSize(ARROW_LONG, ARROW_SHORT)
+        arrow:SetTexCoord(1, 1, 1, 0, 0, 1, 0, 0)
+        arrow:SetPoint("BOTTOM", main, "BOTTOM", 0, ARROW_INSET)
     elseif dir == "LEFT" then
-        arrow:SetSize(9, 18)
-        arrow:SetTexCoord(r, t, l, t, r, b, l, b)
-        arrow:SetPoint("CENTER", main, "LEFT", 2, 0)
+        arrow:SetSize(ARROW_SHORT, ARROW_LONG)
+        arrow:SetTexCoord(1, 0, 0, 0, 1, 1, 0, 1)
+        arrow:SetPoint("LEFT", main, "LEFT", ARROW_INSET, 0)
     else -- RIGHT
-        arrow:SetSize(9, 18)
-        arrow:SetTexCoord(l, b, r, b, l, t, r, t)
-        arrow:SetPoint("CENTER", main, "RIGHT", -2, 0)
+        arrow:SetSize(ARROW_SHORT, ARROW_LONG)
+        arrow:SetTexCoord(0, 1, 1, 1, 0, 0, 1, 0)
+        arrow:SetPoint("RIGHT", main, "RIGHT", -ARROW_INSET, 0)
     end
 end
 
