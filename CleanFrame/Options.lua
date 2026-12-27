@@ -235,7 +235,7 @@ local WIN_W, WIN_H = 840, 620
 local NAV_W = 160     -- the tab list on the left
 local PAGE_W = 620    -- the settings pages on the right
 
--- Colours of the Dungeon Journal look (the same ones QuestJournal uses).
+-- Colours of the Dungeon Journal look.
 local DJ = {
     bg     = { 0.10, 0.07, 0.04, 0.96 }, -- window background: dark brown
     page   = { 0.16, 0.12, 0.07, 0.90 }, -- behind the settings: warm parchment brown

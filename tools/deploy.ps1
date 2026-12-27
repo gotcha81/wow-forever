@@ -12,7 +12,7 @@
     live under WTF\ and are never affected.
 
 .EXAMPLE
-    .\tools\deploy.ps1 -Addon ForeverQuestLineNavigator
+    .\tools\deploy.ps1 -Addon CleanFrame
 #>
 param(
     [Parameter(Mandatory = $true)]
