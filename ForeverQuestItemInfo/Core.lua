@@ -201,6 +201,7 @@ events:SetScript("OnEvent", ns.Safe("events", function(self, event, arg1)
     elseif event == "PLAYER_LOGIN" then
         -- Separate steps: if one fails (logged), the others still run.
         ns.Safe("QuestieDB", function() ns.Data:Init() end)()
+        ns.Safe("Attune data", function() ns.AttuneSource:Load() end)()
         ns.Safe("tooltip hook", function() ns.Tooltip:Hook() end)()
         -- The item -> quest index takes one pass over every quest; start it a few
         -- seconds after login so it doesn't add to the loading screen.

@@ -11,6 +11,10 @@
 -- quest, or it has no other use (can't be sold to a vendor and isn't a crafting
 -- material). Trade goods that a quest happens to ask for (Linen Cloth, Light
 -- Leather...) are left out on purpose, so they are never called deletable.
+--
+-- Key related items and repeatable quests are kept: their status row says "Keep
+-- item - Key quest" / "Keep item - Repeatable quest" instead (see Status.lua), and
+-- then no other row of that item says "Can delete item".
 
 local _, ns = ...
 
@@ -26,6 +30,8 @@ local QUEST_BIND  = Enum and Enum.ItemBind and Enum.ItemBind.Quest or 4
 
 -- Text and colour of each status row (the user's wording).
 local STATUS = {
+    key        = { "Keep item - Key quest", 0.4, 0.8, 1 },
+    repeatable = { "Keep item - Repeatable quest", 0.4, 0.8, 1 },
     done    = { "Quest Complete - Can delete item", 0.25, 1, 0.25 },
     doneUsed = { "Quest Complete", 0.25, 1, 0.25 }, -- done, but another quest still needs the item
     active  = { "Quest Not Completed", 1, 0.82, 0 },
@@ -33,11 +39,12 @@ local STATUS = {
     trivial = { "Quest is Trivial", 0.5, 0.5, 0.5 },  -- the game's grey quest colour
 }
 -- Order of the quests in the tooltip: the ones that matter most first.
-local ORDER = { active = 1, none = 2, trivial = 3, done = 4 }
+local ORDER = { active = 1, key = 2, repeatable = 3, none = 4, trivial = 5, done = 6 }
 
--- Is this a real quest item (see the top of this file)?
+-- Is this a real quest item (see the top of this file)? Key related items always
+-- count, even when they could be sold.
 local function IsRealQuestItem(itemId, link, startsQuest)
-    if startsQuest then return true end
+    if startsQuest or ns.Status.IsKeyItem(itemId) then return true end
     local classId = select(6, C_Item.GetItemInfoInstant(itemId))
     if classId == QUEST_CLASS then return true end
     local info = { C_Item.GetItemInfo(link) }
@@ -70,9 +77,10 @@ local function QuestsFor(itemId, link)
     end
     if #mine == 0 then mine = all end
 
+    local itemIsKey = ns.Status.IsKeyItem(itemId)
     local quests = {}
     for _, q in ipairs(mine) do
-        quests[#quests + 1] = { id = q, status = ns.Status:Get(q), name = ns.Data:QuestName(q) }
+        quests[#quests + 1] = { id = q, status = ns.Status:Get(q, itemIsKey), name = ns.Data:QuestName(q) }
     end
     table.sort(quests, function(a, b)
         if ORDER[a.status] ~= ORDER[b.status] then return ORDER[a.status] < ORDER[b.status] end
@@ -88,11 +96,13 @@ function T:Add(tooltip, link)
     local quests = QuestsFor(itemId, link)
     if not quests then return end
 
-    -- "Can delete item" only when no other quest of yours still needs it (one in
-    -- your log or not started yet; a trivial one doesn't count).
+    -- "Can delete item" only when no other quest of yours still needs it: one in
+    -- your log, not started yet, key related or repeatable ("keep" wins, the user's
+    -- choice). A trivial one doesn't count.
     local stillNeeded = false
     for _, q in ipairs(quests) do
-        if q.status == "active" or q.status == "none" then stillNeeded = true end
+        local s = q.status
+        if s == "active" or s == "none" or s == "key" or s == "repeatable" then stillNeeded = true end
     end
 
     tooltip:AddLine(" ")
@@ -142,11 +152,16 @@ function T:Explain(itemId)
         tostring(classId), tostring(info[14]), tostring(info[11]), tostring(info[17]),
         tostring(ns.Data:Item(itemId, "class")))
     out[#out + 1] = "Real quest item: " .. tostring(IsRealQuestItem(itemId, link, #found.starts > 0))
+    local itemIsKey = ns.Status.IsKeyItem(itemId)
+    out[#out + 1] = ("Item is key related: %s (key item %s, Attune item %s; Attune %s)"):format(
+        tostring(itemIsKey), tostring(ns.Index:IsKeyItem(itemId)), tostring(ns.AttuneSource:IsItem(itemId)),
+        ns.AttuneSource.loaded and "loaded" or "not loaded")
     for _, part in ipairs({ { "Starts", found.starts }, { "Used by", found.uses } }) do
         for _, q in ipairs(part[2]) do
-            out[#out + 1] = ("%s: %d %s - status %s, for you %s, level %s"):format(part[1], q,
-                ns.Data:QuestName(q), ns.Status:Get(q), tostring(ns.Data:IsForMe(q)),
-                tostring(ns.Data:Quest(q, "questLevel")))
+            out[#out + 1] = ("%s: %d %s - status %s, for you %s, level %s, repeatable %s, rewards key %s, Attune step %s"):format(
+                part[1], q, ns.Data:QuestName(q), ns.Status:Get(q, itemIsKey), tostring(ns.Data:IsForMe(q)),
+                tostring(ns.Data:Quest(q, "questLevel")), tostring(ns.Data:IsRepeatable(q)),
+                tostring(ns.Index:RewardsKey(q)), tostring(ns.AttuneSource:IsQuest(q)))
         end
     end
     if #found.starts + #found.uses == 0 then out[#out + 1] = "No quest uses this item (by QuestieDB)." end

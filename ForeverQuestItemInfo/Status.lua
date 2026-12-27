@@ -1,14 +1,25 @@
 -- Forever Quest Item Info: where you stand with a quest.
 --
--- The four answers (the user's wording, shown under each "Quest" row):
---   "done"     Quest Complete - Can delete item   you finished it
---   "active"   Quest Not Completed                it is in your quest log
---   "none"     Not on Quest                       not in your log, not done
---   "trivial"  Quest is Trivial                   not done, and the LAST quest of its
---                                                 chain is grey for you; replaces
---                                                 "active" and "none"
--- Done and in-log come from the game; trivial uses QuestieDB's quest levels and the
--- chain followers from Index.lua.
+-- The answers (the user's wording, shown under each "Quest" row):
+--   "key"        Keep item - Key quest             the item is key related (below);
+--                                                  replaces every other answer
+--   "repeatable" Keep item - Repeatable quest      the quest can be done again;
+--                                                  replaces every answer but "key"
+--   "done"       Quest Complete - Can delete item  you finished it
+--   "active"     Quest Not Completed               it is in your quest log
+--   "none"       Not on Quest                      not in your log, not done
+--   "trivial"    Quest is Trivial                  not done, and the LAST quest of its
+--                                                  chain is grey for you; replaces
+--                                                  "active" and "none"
+--
+-- Key related (any of these, the user picked all three):
+--   * the item itself is a key (item class Key)
+--   * the quest, or a later quest of its chain, gives a key as a reward
+--   * the quest or the item is a step of a key / raid attunement in the Attune
+--     addon (only while Attune is loaded, see AttuneSource.lua)
+--
+-- Done and in-log come from the game; the rest from QuestieDB (levels, flags,
+-- chain followers and key rewards via Index.lua).
 
 local _, ns = ...
 
@@ -16,11 +27,14 @@ local S = {}
 ns.Status = S
 
 local MAX_CHAIN_STEPS = 60 -- safety net while walking a chain forward
+local KEY_CLASS = Enum and Enum.ItemClass and Enum.ItemClass.Key or 13
 
-local trivialCache = {}    -- [questId] = true/false, cleared on level up / index done
+-- [questId] = { trivial = bool, key = bool }; cleared on level up and whenever the
+-- index finishes a pass.
+local chainCache = {}
 
 function S:ClearCache()
-    wipe(trivialCache)
+    wipe(chainCache)
 end
 
 function S.IsDone(questId)
@@ -51,11 +65,12 @@ local function IsGrey(level)
     return level < UnitLevel("player") - range
 end
 
--- The last quests of the chain that questId is part of (walking forward through
--- the followers that are for your faction and class). A quest with no followers
--- is its own last quest. A chain can split, so there can be several.
-local function ChainEnds(questId)
-    local ends, seen = {}, { [questId] = true }
+-- Walks forward from questId through the followers that are for your faction and
+-- class. Returns the chain's last quests (a quest with no followers is its own
+-- last quest; a chain can split, so there can be several) and every quest seen on
+-- the way, questId included.
+local function WalkChain(questId)
+    local ends, seen, all = {}, { [questId] = true }, { questId }
     local queue, steps = { questId }, 0
     while #queue > 0 and steps < MAX_CHAIN_STEPS do
         steps = steps + 1
@@ -69,29 +84,46 @@ local function ChainEnds(questId)
         else
             for _, f in ipairs(next) do
                 seen[f] = true
+                all[#all + 1] = f
                 queue[#queue + 1] = f
             end
         end
     end
     for _, q in ipairs(queue) do ends[#ends + 1] = q end -- hit the safety net
-    return ends
+    return ends, all
 end
 
--- True when every last quest of the chain is grey for you.
-function S:IsTrivial(questId)
-    local cached = trivialCache[questId]
-    if cached ~= nil then return cached end
-    local ends = ChainEnds(questId)
+-- What the quest's chain says: trivial (every last quest grey) and key (the quest
+-- or a later one rewards a key or is an attunement step).
+local function Chain(questId)
+    local c = chainCache[questId]
+    if c then return c end
+    local ends, all = WalkChain(questId)
     local trivial = #ends > 0
     for _, q in ipairs(ends) do
         if not IsGrey(ns.Data:Quest(q, "questLevel")) then trivial = false; break end
     end
-    trivialCache[questId] = trivial
-    return trivial
+    local key = false
+    for _, q in ipairs(all) do
+        if ns.Index:RewardsKey(q) or ns.AttuneSource:IsQuest(q) then key = true; break end
+    end
+    c = { trivial = trivial, key = key }
+    chainCache[questId] = c
+    return c
 end
 
--- "done", "active", "none" or "trivial" (see the top of this file).
-function S:Get(questId)
+function S:IsTrivial(questId) return Chain(questId).trivial end
+
+-- Is the item itself key related (a key, or an Attune attunement item)?
+function S.IsKeyItem(itemId)
+    if select(6, C_Item.GetItemInfoInstant(itemId)) == KEY_CLASS then return true end
+    return ns.Index:IsKeyItem(itemId) or ns.AttuneSource:IsItem(itemId)
+end
+
+-- One of the answers at the top of this file. itemIsKey: S.IsKeyItem(item).
+function S:Get(questId, itemIsKey)
+    if itemIsKey or Chain(questId).key then return "key" end
+    if ns.Data:IsRepeatable(questId) then return "repeatable" end
     if S.IsDone(questId) then return "done" end
     if self:IsTrivial(questId) then return "trivial" end
     if S.IsInLog(questId) then return "active" end

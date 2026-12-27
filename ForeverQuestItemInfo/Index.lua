@@ -19,6 +19,11 @@
 -- "Quest is Trivial": a chain is trivial when its last quest is grey. Followers
 -- come from preQuestSingle / preQuestGroup (reversed), nextQuestInChain and
 -- breadcrumbForQuestId.
+--
+-- After the quests comes a second pass over every item, for "Keep item - Key
+-- quest": it records which items are keys (item class Key) and which quests give
+-- a key as a reward (Item.questRewards). QuestieDB has no "reward items" field on
+-- quests, so the items have to be read to know this.
 
 local _, ns = ...
 
@@ -26,12 +31,17 @@ local I = {}
 ns.Index = I
 
 local FRAME_BUDGET_MS = 4
+local KEY_CLASS = Enum and Enum.ItemClass and Enum.ItemClass.Key or 13 -- item class "Key"
 
-I.state = "waiting"  -- "waiting", "building", "done" or "off" (no QuestieDB)
+-- "waiting", "building" (quests), "items" (quests ready, reading items), "done",
+-- or "off" (no QuestieDB)
+I.state = "waiting"
 I.usedBy = {}        -- [itemId] = { questId, ... } quests that need the item
 I.startsQuest = {}   -- [itemId] = { questId, ... } quests the item starts
 I.followers = {}     -- [questId] = { questId, ... } quests that come right after it
-I.questCount = 0
+I.keyItems = {}      -- [itemId] = true: the item is a key (item class Key)
+I.keyQuests = {}     -- [questId] = true: the quest rewards a key
+I.questCount, I.itemCount = 0, 0
 
 -- Adds value to list t[key] once.
 local function Add(t, key, value)
@@ -82,26 +92,44 @@ function I:Start()
     self.state = "building"
     local ids = D:AllQuestIds()
     local usedBy, startsQuest, followers = {}, {}, {}
-    local i = 0
+    local keyItems, keyQuests = {}, {}
+    local phase, i = "quests", 0
     local runner = CreateFrame("Frame")
     runner:SetScript("OnUpdate", ns.Safe("quest index", function(frame)
         local stop = debugprofilestop() + FRAME_BUDGET_MS
         repeat
             i = i + 1
-            local questId = ids[i]
-            if questId == nil then
-                -- Done: swap the finished tables in at once.
-                frame:SetScript("OnUpdate", nil)
-                self.usedBy, self.startsQuest, self.followers = usedBy, startsQuest, followers
-                self.questCount = #ids
-                self.state = "done"
-                ns.Status:ClearCache()
+            local id = ids[i]
+            if id == nil then
+                if phase == "quests" then
+                    -- Quests done: the tooltip can use them now. Then the items.
+                    self.usedBy, self.startsQuest, self.followers = usedBy, startsQuest, followers
+                    self.questCount = #ids
+                    self.state = "items"
+                    ns.Status:ClearCache()
+                    phase, i, ids = "items", 0, D:AllItemIds()
+                else
+                    frame:SetScript("OnUpdate", nil)
+                    self.keyItems, self.keyQuests = keyItems, keyQuests
+                    self.itemCount = #ids
+                    self.state = "done"
+                    ns.Status:ClearCache()
+                end
                 return
             end
-            ScanQuest(D, questId, usedBy, startsQuest, followers)
+            if phase == "quests" then
+                ScanQuest(D, id, usedBy, startsQuest, followers)
+            elseif D:Item(id, "class") == KEY_CLASS then
+                -- A key: remember it, and the quests that give it as a reward.
+                keyItems[id] = true
+                for _, q in ipairs(ListOrEmpty(D:Item(id, "questRewards"))) do keyQuests[q] = true end
+            end
         until debugprofilestop() > stop
     end))
 end
+
+function I:IsKeyItem(itemId) return self.keyItems[itemId] == true end
+function I:RewardsKey(questId) return self.keyQuests[questId] == true end
 
 -- The quests an item belongs to: { starts = { questId, ... }, uses = { questId, ... } }.
 -- Before the index is built, only what the item itself tells QuestieDB.

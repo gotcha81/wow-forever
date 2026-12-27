@@ -17,8 +17,18 @@ local function Status()
     local D, I = ns.Data, ns.Index
     ns.Print("QuestieDB: " .. (D.ready and "connected" or ("not connected (" .. tostring(D.problem or "not started") .. ")")))
     local text = I.state
-    if I.state == "done" then text = ("done, %d quests read"):format(I.questCount) end
+    if I.state == "items" then text = ("%d quests read, now reading items for keys"):format(I.questCount) end
+    if I.state == "done" then text = ("done, %d quests and %d items read"):format(I.questCount, I.itemCount) end
     ns.Print("Quest index: " .. text)
+    local A = ns.AttuneSource
+    if A.loaded then
+        local nq, ni = 0, 0
+        for _ in pairs(A.quests) do nq = nq + 1 end
+        for _ in pairs(A.items) do ni = ni + 1 end
+        ns.Print(("Attune: %d key / raid attunement quests, %d items"):format(nq, ni))
+    else
+        ns.Print("Attune: not loaded (optional)")
+    end
 end
 
 SLASH_FOREVERQUESTITEMINFO1 = "/qii"

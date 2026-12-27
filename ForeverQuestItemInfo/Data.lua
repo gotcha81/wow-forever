@@ -62,13 +62,21 @@ end
 function D:Quest(id, field) return self.lib and SafeGet(self.lib.Quest, id, field) end
 function D:Item(id, field)  return self.lib and SafeGet(self.lib.Item, id, field) end
 
--- Every quest ID QuestieDB knows, as a list.
-function D:AllQuestIds()
-    local quest = self.lib and self.lib.Quest
-    if type(quest) ~= "table" or type(quest.GetAllIds) ~= "function" then return {} end
-    local ok, ids = pcall(quest.GetAllIds)
+local function AllIds(entity)
+    if type(entity) ~= "table" or type(entity.GetAllIds) ~= "function" then return {} end
+    local ok, ids = pcall(entity.GetAllIds)
     if ok and type(ids) == "table" then return ids end
     return {}
+end
+
+-- Every quest / item ID QuestieDB knows, as a list.
+function D:AllQuestIds() return self.lib and AllIds(self.lib.Quest) or {} end
+function D:AllItemIds()  return self.lib and AllIds(self.lib.Item) or {} end
+
+-- Is the quest repeatable? (QuestieDB specialFlags bit 1 = repeatable.)
+function D:IsRepeatable(questId)
+    local flags = self:Quest(questId, "specialFlags")
+    return band ~= nil and type(flags) == "number" and band(flags, 1) ~= 0
 end
 
 ---------------------------------------------------------------------------------------
