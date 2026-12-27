@@ -1,0 +1,18 @@
+## Interface: 16001
+## Title: Forever Quest Item Info
+## Notes: Item tooltips: which quest a quest item belongs to, and whether you can delete it (quest done, not on it, or trivial). Needs QuestieDB. /qii
+## Author: gotcha81
+## Version: 0.1.0
+## IconTexture: Interface\Icons\INV_Misc_Note_01
+## Dependencies: QuestieDB
+## OptionalDeps: Questie
+## SavedVariables: ForeverQuestItemInfoDB
+## X-License: MIT
+## X-Website: https://github.com/gotcha81/wow-forever
+
+Core.lua
+Data.lua
+Index.lua
+Status.lua
+Tooltip.lua
+Commands.lua
