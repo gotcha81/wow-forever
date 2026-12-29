@@ -1,0 +1,27 @@
+## Interface: 16001
+## Title: Merchant Favor Info
+## Notes: Merchant's Favor (Horde): which Waylaid Crate is cheapest to fill, AH scan for crates and materials, all rewards with the reputation and Favor they need, and a reputation planner. /mfi
+## Author: gotcha81
+## Version: 0.1.0
+## IconTexture: Interface\Icons\INV_Crate_01
+## OptionalDeps: AtlasLootContinued, Auctionator, TradeSkillMaster
+## SavedVariables: MerchantFavorInfoDB
+## AddonCompartmentFunc: MerchantFavorInfo_OnAddonCompartmentClick
+## AddonCompartmentFuncOnEnter: MerchantFavorInfo_OnAddonCompartmentEnter
+## AddonCompartmentFuncOnLeave: MerchantFavorInfo_OnAddonCompartmentLeave
+## X-License: MIT
+## X-Website: https://github.com/gotcha81/wow-forever
+
+Core.lua
+Data.lua
+Prices.lua
+Player.lua
+Suggest.lua
+Rewards.lua
+Widgets.lua
+Window.lua
+CratesTab.lua
+RewardsTab.lua
+PlannerTab.lua
+AuctionTab.lua
+Commands.lua
